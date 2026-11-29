@@ -401,7 +401,8 @@ namespace KioskApp.Views
                 }
                 if (!IsLoaded) return;
                 _keva = info;
-                KevaPayTitle.Text = $"חיוב מכרטיס הוראת הקבע (מסתיים ב-{info.Last4})";
+                // 4 הספרות לא מוצגות - המשתמש מקליד אותן באישור החיוב (השרת בודק)
+                KevaPayTitle.Text = "חיוב מכרטיס הוראת הקבע";
                 KevaPaySubtitle.Text = _signup != null
                     ? $"חיוב בודד של {info.Amount:0.##} ₪, בלי להקליד כרטיס"
                     : $"חיוב בודד, בלי להקליד כרטיס. עד {info.MaxPerCharge:0.##} ₪ בכל פעם, עד {info.MaxPerDay:0.##} ₪ ביום";
@@ -440,7 +441,7 @@ namespace KioskApp.Views
             if (!_keva.Consented)
             {
                 var agree = KioskMessageDialog.ShowChoice(this, KioskMessageKind.Info, "אישור חד-פעמי",
-                    $"אני מאשר לחייב את כרטיס האשראי של הוראת הקבע שלי בנדרים פלוס (מסתיים ב-{_keva.Last4}) " +
+                    "אני מאשר לחייב את כרטיס האשראי של הוראת הקבע שלי בנדרים פלוס " +
                     "בחיובים בודדים להטענת יתרה בעמדה - רק כשאני מבקש, ואחרי אישור נפרד בכל פעם.\n\n" +
                     $"עד {_keva.MaxPerCharge:0.##} ₪ בכל חיוב ועד {_keva.MaxPerDay:0.##} ₪ ביום. " +
                     "החיוב הוא בנוסף להוראת הקבע, וההוראה עצמה לא משתנה.",
@@ -462,12 +463,11 @@ namespace KioskApp.Views
                 }
             }
 
-            // אישור לכל חיוב
-            var confirm = KioskMessageDialog.ShowChoice(this, KioskMessageKind.Info, "אישור חיוב",
-                $"לחייב {amount:0.##} ₪ בכרטיס המסתיים ב-{_keva.Last4}?\n" +
-                (_signup != null ? "החשבון ייפתח, והסכום ייטען ליתרה שלך בעמדה." : "הסכום ייטען ליתרה שלך בעמדה."),
-                $"חיוב {amount:0.##} ₪", "ביטול");
-            if (!confirm) return;
+            // אישור לכל חיוב: 4 ספרות הכרטיס (ובחשבון קיים גם סיסמת הקיוסק) - השרת בודק
+            var confirmDialog = new KevaChargeConfirmDialog(amount, _signup != null) { Owner = this };
+            if (confirmDialog.ShowDialog() != true) return;
+            var last4 = confirmDialog.Last4;
+            var password = confirmDialog.Password;
 
             KevaPayButton.IsEnabled = false;
             ContinueButton.IsEnabled = false;
@@ -477,8 +477,8 @@ namespace KioskApp.Views
             try
             {
                 result = _signup != null
-                    ? await App.ApiClient.ChargeKevaForSignupAsync(_signup)
-                    : await App.ApiClient.ChargeKevaAsync(userId, amount);
+                    ? await App.ApiClient.ChargeKevaForSignupAsync(_signup, last4)
+                    : await App.ApiClient.ChargeKevaAsync(userId, amount, last4, password);
             }
             catch (Exception ex)
             {
@@ -513,8 +513,10 @@ namespace KioskApp.Views
 
             if (result.Uncertain)
             {
-                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Info, "לא התקבלה תשובה",
-                    _signup != null
+                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Info, "לא ידוע אם החיוב בוצע",
+                    !string.IsNullOrEmpty(result.Error) && result.Error.Contains("הגבאים")
+                        ? result.Error
+                        : _signup != null
                         ? "לא התקבלה תשובה מנדרים פלוס. אם החיוב בוצע - החשבון ייפתח לבד תוך כמה דקות, ואז אפשר להיכנס " +
                           "עם תעודת הזהות והסיסמה שבחרתם. אין לנסות שוב לפני שבודקים."
                         : "לא התקבלה תשובה מנדרים פלוס. אם החיוב בוצע - היתרה תתעדכן לבד תוך כמה דקות " +

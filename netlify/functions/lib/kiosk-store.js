@@ -50,7 +50,9 @@ const DEFAULT_CONFIG = {
   // ניתוק אחרי זמן בלי פעילות (מקלדת/עכבר): אחרי idleLogoutMinutes דקות מופיעה התראה, ואם לא
   // לוחצים "הישאר" תוך idleWarningSeconds שניות - החשבון מתנתק. 0 דקות = כבוי
   idleLogoutMinutes: 2,
-  idleWarningSeconds: 30
+  idleWarningSeconds: 30,
+  // חיוב מכרטיס הוראת הקבע: true = חובה להקליד 4 ספרות הכרטיס וסיסמת הקיוסק (להפעיל אחרי עדכון העמדה)
+  kevaChargeStrict: false
 };
 
 const USAGE_BLOCK_MINUTES = 10;
@@ -121,6 +123,29 @@ async function writeWithRetry(store, key, defaultValue, mutateFn) {
   throw new Error('שגיאת שרת: לא ניתן לשמור את השינוי כרגע עקב עומס, נסה שוב');
 }
 
+// זיכוי מנדרים "ניתן לחזרה": מספרי העסקאות האחרונות שזוכו נשמרים ברשומת המשתמש, באותה כתיבה
+// של היתרה. כך גם אם עסקה מטופלת שוב (למשל אחרי שהטיפול הקודם נקטע באמצע) - היא לא תזוכה פעמיים.
+const CREDITED_TX_KEEP = 100;
+
+function alreadyCreditedTx(user, txId) {
+  return !!(txId && Array.isArray(user.creditedNedarimTx) && user.creditedNedarimTx.includes(String(txId)));
+}
+
+function rememberCreditedTx(user, txId) {
+  if (!txId) return;
+  const list = Array.isArray(user.creditedNedarimTx) ? user.creditedNedarimTx : [];
+  list.push(String(txId));
+  user.creditedNedarimTx = list.slice(-CREDITED_TX_KEEP);
+}
+
+// "תפיסה" (processing / applying) שלא הסתיימה תוך הזמן הזה - כנראה הפונקציה נקטעה; מותר לתפוס מחדש
+const STALE_CLAIM_MS = 2 * 60 * 1000;
+
+function isStaleClaim(at, now = Date.now()) {
+  const t = Date.parse(at || '');
+  return !Number.isFinite(t) || now - t > STALE_CLAIM_MS;
+}
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -156,7 +181,7 @@ function cleanDisplayName(displayName, { requireTwoWords = false } = {}) {
 function toPublicUser(user) {
   if (!user) return null;
   const { passwordSalt, passwordHash, tempPasswordSalt, tempPasswordHash, tempFailedAttempts,
-    failedLogins, lastFailedLoginAt, lockCount, lastLockAt, ...publicFields } = user;
+    failedLogins, lastFailedLoginAt, lockCount, lastLockAt, creditedNedarimTx, ...publicFields } = user;
   return publicFields;
 }
 
@@ -880,6 +905,7 @@ async function updateConfig(event, patch) {
     if (patch.idleLogoutMinutes !== undefined) config.idleLogoutMinutes = Number(patch.idleLogoutMinutes);
     if (patch.idleWarningSeconds !== undefined) config.idleWarningSeconds = Number(patch.idleWarningSeconds);
     if (patch.usagePricePerMinute !== undefined) config.usagePricePerMinute = Number(patch.usagePricePerMinute);
+    if (patch.kevaChargeStrict !== undefined) config.kevaChargeStrict = !!patch.kevaChargeStrict;
     config.updatedAt = new Date().toISOString();
     return { ...DEFAULT_CONFIG, ...config };
   });
@@ -1035,10 +1061,16 @@ async function claimPendingTopupForProcessing(event, token) {
   return retryWhileTokenUnknown(() => writeWithRetry(store, PENDING_TOPUPS_KEY, {}, (pending) => {
     const entry = pending[token];
     if (!entry) throw unknownTokenError();
-    if (entry.status !== 'pending') {
+    // מותר לטפל שוב: ממתין; "בטיפול" שנתקע (הפונקציה נקטעה); או חיוב שבוצע בנדרים והזיכוי שלו נכשל.
+    // זיכוי כפול נמנע בכל מקרה (rememberCreditedTx)
+    const retryable = entry.status === 'pending'
+      || (entry.status === 'processing' && isStaleClaim(entry.claimedAt))
+      || (entry.status === 'failed' && entry.creditFailed);
+    if (!retryable) {
       return { alreadyHandled: true, entry: { ...entry } };
     }
     entry.status = 'processing';
+    entry.claimedAt = new Date().toISOString();
     return { alreadyHandled: false, entry: { ...entry } };
   }));
 }
@@ -1108,6 +1140,8 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
 
   const creditAmount = Number(nedarimAmount) > 0 ? Number(nedarimAmount) : claim.entry.amount;
   const isSignup = claim.entry.type === 'signup';
+  const txKey = nedarimTransactionId ? String(nedarimTransactionId) : null;
+  let wasCreditedBefore = false;
 
   try {
     const store = getKioskStore(event);
@@ -1116,7 +1150,12 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
         // פתיחת חשבון: החשבון נוצר עכשיו, עם התשלום כיתרה התחלתית
         const s = claim.entry.signup;
         if (!s) throw new Error('פרטי פתיחת החשבון חסרים');
+        // טיפול חוזר אחרי קטיעה: החשבון כבר נפתח מהעסקה הזו
+        const opened = txKey && Object.values(users).find(u => alreadyCreditedTx(u, txKey));
+        if (opened) { wasCreditedBefore = true; return toPublicUser(opened); }
         if (isTzTaken(users, s.username)) throw new Error('התשלום התקבל, אך כבר קיים חשבון עם תעודת הזהות הזאת');
+        // אחרי ניסיון קודם שנכשל הסיסמה המגובבת כבר נמחקה מהרשומה - פתיחה ידנית ע"י הגבאים
+        if (!s.passwordHash) throw new Error('התשלום התקבל, אך פרטי הסיסמה לפתיחת החשבון כבר לא שמורים - נדרשת פתיחה ידנית');
         const id = crypto.randomUUID();
         const now = new Date().toISOString();
         users[id] = {
@@ -1129,6 +1168,7 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
           balance: Number(creditAmount.toFixed(2)),
           isActive: true,
           ...(s.kevaChargeConsent ? { kevaChargeConsentAt: now } : {}),
+          ...(txKey ? { creditedNedarimTx: [txKey] } : {}),
           createdVia: 'kiosk-signup',
           createdAt: now,
           updatedAt: now
@@ -1137,12 +1177,14 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
       }
       const user = users[claim.entry.userId];
       if (!user) throw new Error('משתמש לא נמצא (נמחק בזמן התשלום)');
+      if (alreadyCreditedTx(user, txKey)) { wasCreditedBefore = true; return toPublicUser(user); }
       user.balance = Number((user.balance + creditAmount).toFixed(2));
+      rememberCreditedTx(user, txKey);
       user.updatedAt = new Date().toISOString();
       return toPublicUser(user);
     });
 
-    const transaction = await appendTransaction(event, {
+    const transaction = wasCreditedBefore ? null : await appendTransaction(event, {
       userId: updatedUser.id,
       type: 'topup',
       source: 'nedarim',
@@ -1157,6 +1199,7 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
 
     await markPendingTopupOutcome(event, token, {
       status: 'confirmed',
+      creditFailed: false,
       userId: updatedUser.id,
       // הסיסמה המגובבת כבר בחשבון עצמו - לא משאירים עותק ברשומת התשלום
       ...(isSignup ? { signup: { username: claim.entry.signup.username, displayName: claim.entry.signup.displayName } } : {}),
@@ -1171,9 +1214,10 @@ async function confirmPendingTopup(event, { token, nedarimAmount, nedarimTransac
       await applyWaitingCredits(event, updatedUser).catch(e => console.error('[signup] טעינת תשלומים ממתינים נכשלה:', e.message));
     }
 
-    return { duplicate: false, user: updatedUser, transaction };
+    return { duplicate: wasCreditedBefore, user: updatedUser, transaction };
   } catch (err) {
-    const failPatch = { status: 'failed', failReason: err.message };
+    // creditFailed: התשלום התקבל אבל הזיכוי נכשל - מותר לנסות שוב (ה-Webhook / שיוך ידני)
+    const failPatch = { status: 'failed', failReason: err.message, creditFailed: true };
     if (isSignup && claim.entry.signup) {
       // נשמרים הפרטים לטיפול ידני, בלי הסיסמה המגובבת
       failPatch.signup = { username: claim.entry.signup.username, displayName: claim.entry.signup.displayName, phone: claim.entry.signup.phone };
@@ -1224,8 +1268,13 @@ function describeNedarimPayment(data) {
 async function claimWebhookTransaction(event, txId) {
   const store = getKioskStore(event);
   return writeWithRetry(store, WEBHOOK_PROCESSED_KEY, {}, (processed) => {
-    if (processed[txId]) return false;
-    processed[txId] = { at: new Date().toISOString(), outcome: 'processing' };
+    const prev = processed[txId];
+    // טיפול קודם שנכשל, או שנתקע באמצע (הפונקציה נקטעה) - מותר לטפל שוב. זיכוי כפול נמנע
+    // ברשומת המשתמש (rememberCreditedTx)
+    const retryable = prev && (/failed/.test(String(prev.outcome || ''))
+      || (prev.outcome === 'processing' && isStaleClaim(prev.at)));
+    if (prev && !retryable) return false;
+    processed[txId] = { at: new Date().toISOString(), outcome: 'processing', ...(prev ? { retriedAfter: prev.outcome } : {}) };
     return true;
   });
 }
@@ -1240,13 +1289,17 @@ async function markWebhookOutcome(event, txId, outcome) {
 
 async function creditUserFromNedarim(event, { userId, amount, description, nedarimTransactionId, confirmation, raw }) {
   const store = getKioskStore(event);
+  let skipped = false;
   const user = await writeWithRetry(store, USERS_KEY, {}, (users) => {
     const u = users[userId];
     if (!u) throw new Error('משתמש לא נמצא');
+    if (alreadyCreditedTx(u, nedarimTransactionId)) { skipped = true; return toPublicUser(u); }
     u.balance = Number((u.balance + amount).toFixed(2));
+    rememberCreditedTx(u, nedarimTransactionId);
     u.updatedAt = new Date().toISOString();
     return toPublicUser(u);
   });
+  if (skipped) return user;
   await appendTransaction(event, {
     userId,
     type: 'topup',
@@ -1618,7 +1671,7 @@ async function setKevaChargeCache(event, userId, keva) {
 // (לפי החשבון, או לפי הוראת הקבע - כך נספרים גם חיובים של פתיחת חשבון, שעוד אין להם חשבון)
 function kevaChargedToday(pending, userId, today, kevaId) {
   return Object.values(pending)
-    .filter(p => p.channel === 'keva' && p.status !== 'failed' && israelDate(p.createdAt) === today &&
+    .filter(p => p.channel === 'keva' && (p.status !== 'failed' || p.creditFailed) && israelDate(p.createdAt) === today &&
       ((userId && p.userId === userId) || (kevaId && p.kevaId === String(kevaId))))
     .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 }
@@ -1693,6 +1746,55 @@ async function completeKevaCharge(event, { token, nedarimAmount, nedarimTransact
   }
 }
 
+// ===== אימות 4 הספרות האחרונות של הכרטיס לפני חיוב מהוראת הקבע =====
+// העמדה לא מציגה את הספרות - המשתמש מקליד אותן. 3 טעויות ← חיוב מהוראת הקבע של אותה ת"ז נחסם ל-24 שעות.
+const KEVA_CARD_ATTEMPTS_KEY = 'keva-card-attempts.json';
+const KEVA_CARD_MAX_FAILED = 3;
+const KEVA_CARD_LOCK_MS = 24 * 60 * 60 * 1000;
+
+function kevaCardLockedError() {
+  const err = new Error('בגלל כמה טעויות בספרות הכרטיס, החיוב מכרטיס הוראת הקבע חסום עד מחר. אפשר לשלם בכרטיס אשראי, או לפנות לגבאים.');
+  err.kevaCardLocked = true;
+  return err;
+}
+
+async function verifyKevaCardDigits(event, { tz, expected, entered }) {
+  const key = normalizeTz(tz);
+  if (!key) throw new Error('תעודת זהות לא תקינה');
+  const digits = String(entered || '').replace(/\D/g, '');
+  const store = getKioskStore(event);
+  const result = await writeWithRetry(store, KEVA_CARD_ATTEMPTS_KEY, {}, (all) => {
+    const now = Date.now();
+    // ניקוי רשומות ישנות
+    for (const [k, v] of Object.entries(all)) {
+      if (now - Date.parse(v.lastAt || 0) > KEVA_CARD_LOCK_MS * 2) delete all[k];
+    }
+    const rec = all[key] || { fails: 0 };
+    if (rec.lockedUntil && Date.parse(rec.lockedUntil) > now) return 'locked';
+    if (digits.length === 4 && digits === String(expected || '')) {
+      delete all[key];
+      return 'ok';
+    }
+    rec.fails = (rec.lockedUntil ? 0 : rec.fails || 0) + 1;
+    delete rec.lockedUntil;
+    rec.lastAt = new Date(now).toISOString();
+    if (rec.fails >= KEVA_CARD_MAX_FAILED) {
+      rec.lockedUntil = new Date(now + KEVA_CARD_LOCK_MS).toISOString();
+      rec.fails = 0;
+      all[key] = rec;
+      return 'locked';
+    }
+    all[key] = rec;
+    return 'wrong';
+  });
+  if (result === 'locked') throw kevaCardLockedError();
+  if (result === 'wrong') {
+    const err = new Error('4 הספרות שהוקלדו אינן תואמות לכרטיס של הוראת הקבע');
+    err.kevaCardWrong = true;
+    throw err;
+  }
+}
+
 async function failKevaCharge(event, token, reason) {
   // בפתיחת חשבון שנכשלה לא משאירים את הסיסמה המגובבת ברשומה
   await markPendingTopupOutcome(event, token, { status: 'failed', failReason: String(reason || '').slice(0, 300), signup: undefined });
@@ -1707,6 +1809,7 @@ module.exports = {
   reserveKevaCharge,
   completeKevaCharge,
   failKevaCharge,
+  verifyKevaCardDigits,
   normalizeTz,
   normalizePhone,
   listLegacyBalances,

@@ -589,6 +589,11 @@
                         <div class="field"><label>שניות התראה לפני הניתוק</label><input type="number" step="1" min="5" max="300" id="libIdleWarningSeconds"></div>
                     </div>
                     <p class="panel-desc">כשאין שימוש במקלדת ובעכבר בזמן שנקבע, מופיעה בעמדה התראה עם כפתור "הישאר". אם לא לוחצים עליו עד סוף השניות - החשבון מתנתק.</p>
+                    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-weight:600;">
+                        <input type="checkbox" id="libKevaChargeStrict">
+                        חיוב מכרטיס הוראת קבע: לדרוש 4 ספרות הכרטיס וסיסמת הקיוסק
+                    </label>
+                    <p class="panel-desc">לסמן <b>רק אחרי שתוכנת העמדה עודכנה</b>. עמדה שלא עודכנה לא תוכל לחייב מכרטיס הוראת קבע כשהאפשרות מסומנת.</p>
                     <p class="panel-desc" style="margin-top:14px;">חבר קהילה (תגית בעמדה וזכאות להנחות) נקבע לפי קובץ התורמים. מי שלא ברשימה רואה כפתור "להצטרפות ל'חבר קהילה'" שפותח את דף נדרים פלוס שלמטה. אם הוא מקים שם הוראת קבע חדשה שעומדת בתנאים - הוא נחשב חבר קהילה מיד, עד העלאת הקובץ הבא (ואז הקובץ קובע). כשהקישור ריק, הכפתור לא מוצג.</p>
                     <div class="form-grid">
                         <div class="field"><label>קישור לדף ההצטרפות בנדרים פלוס</label><input type="url" id="libCommunityJoinUrl" placeholder="https://nedar.im/..." dir="ltr"></div>
@@ -2296,6 +2301,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             document.getElementById('libUsagePricePerMinute').value = result.config.usagePricePerMinute != null ? result.config.usagePricePerMinute : 0.2;
             document.getElementById('libIdleLogoutMinutes').value = result.config.idleLogoutMinutes != null ? result.config.idleLogoutMinutes : 2;
             document.getElementById('libIdleWarningSeconds').value = result.config.idleWarningSeconds != null ? result.config.idleWarningSeconds : 30;
+            document.getElementById('libKevaChargeStrict').checked = !!result.config.kevaChargeStrict;
             document.getElementById('libCommunityJoinUrl').value = result.config.communityJoinUrl || '';
             document.getElementById('libMemberKevaGroupe').value = result.config.memberKevaGroupe || '';
             document.getElementById('libMemberKevaMinAmount').value = result.config.memberKevaMinAmount != null ? result.config.memberKevaMinAmount : 100;
@@ -2346,6 +2352,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
                     usagePricePerMinute: Number(document.getElementById('libUsagePricePerMinute').value),
                     idleLogoutMinutes: Number(document.getElementById('libIdleLogoutMinutes').value),
                     idleWarningSeconds: Number(document.getElementById('libIdleWarningSeconds').value),
+                    kevaChargeStrict: document.getElementById('libKevaChargeStrict').checked,
                     communityJoinUrl: document.getElementById('libCommunityJoinUrl').value.trim(),
                     memberKevaGroupe: document.getElementById('libMemberKevaGroupe').value.trim(),
                     memberKevaMinAmount: Number(document.getElementById('libMemberKevaMinAmount').value),
