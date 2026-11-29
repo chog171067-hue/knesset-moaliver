@@ -169,6 +169,7 @@ namespace KioskApp
                 }
             };
             _dialogTimer.Start();
+            StartIdleWatch();
             _usageBilling = new UsageBillingService();
             _usageBilling.Start();
             _printMonitor = new PrintMonitorService(ApiClient, () => Session.CurrentUser?.Id ?? "");
@@ -203,8 +204,65 @@ namespace KioskApp
             _usageReminder = null;
             _dialogTimer?.Stop();
             _dialogTimer = null;
+            StopIdleWatch();
             _usageBilling?.Dispose();
             _usageBilling = null;
+        }
+
+        // ===== ניתוק אחרי זמן בלי פעילות (מקלדת / עכבר, בכל התוכנות) =====
+        private static System.Windows.Threading.DispatcherTimer? _idleTimer;
+        private static IdleWarningDialog? _idleDialog;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct LastInputInfo { public uint cbSize; public uint dwTime; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+        /// <summary>כמה זמן עבר מהלחיצה / ההקלדה / תזוזת העכבר האחרונה במחשב</summary>
+        private static TimeSpan IdleTime()
+        {
+            var info = new LastInputInfo { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<LastInputInfo>() };
+            if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+            return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime));
+        }
+
+        private static void StartIdleWatch()
+        {
+            StopIdleWatch();
+            _idleTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _idleTimer.Tick += (_, _) =>
+            {
+                try
+                {
+                    var minutes = Session.Config?.IdleLogoutMinutes ?? 0;
+                    if (minutes <= 0 || _idleDialog != null || _loggingOut || !Session.IsActive) return;
+                    if (IdleTime() < TimeSpan.FromMinutes(minutes)) return;
+                    LogInfo($"אין פעילות {minutes} דקות - התראה לפני ניתוק");
+                    _idleDialog = new IdleWarningDialog(Session.Config?.IdleWarningSeconds ?? 30);
+                    _idleDialog.Finished += async logout =>
+                    {
+                        _idleDialog = null;
+                        if (!logout) { LogInfo("אין פעילות: המשתמש בחר להישאר"); return; }
+                        LogInfo("אין פעילות: ניתוק");
+                        await LogoutAsync();
+                    };
+                    _idleDialog.Show();
+                    _idleDialog.Activate();
+                }
+                catch (Exception ex)
+                {
+                    LogError("בדיקת זמן בלי פעילות", ex);
+                }
+            };
+            _idleTimer.Start();
+        }
+
+        private static void StopIdleWatch()
+        {
+            _idleTimer?.Stop();
+            _idleTimer = null;
+            var dialog = _idleDialog;
+            _idleDialog = null;
+            if (dialog != null) { try { dialog.Close(); } catch { } }
         }
 
         private static UsageBillingService? _usageBilling;

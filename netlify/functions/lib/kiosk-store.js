@@ -46,7 +46,11 @@ const DEFAULT_CONFIG = {
   memberKevaMinAmount: 100,
   memberKevaMinPayments: 12,
   // חיוב על זמן שימוש בעמדה (לא לחברי קהילה): לדקה, נגבה בסוף כל 10 דקות
-  usagePricePerMinute: 0.2
+  usagePricePerMinute: 0.2,
+  // ניתוק אחרי זמן בלי פעילות (מקלדת/עכבר): אחרי idleLogoutMinutes דקות מופיעה התראה, ואם לא
+  // לוחצים "הישאר" תוך idleWarningSeconds שניות - החשבון מתנתק. 0 דקות = כבוי
+  idleLogoutMinutes: 2,
+  idleWarningSeconds: 30
 };
 
 const USAGE_BLOCK_MINUTES = 10;
@@ -754,6 +758,14 @@ async function updateConfig(event, patch) {
     const min = Number(patch.memberKevaMinAmount);
     if (!Number.isFinite(min) || min < 0) throw new Error('הסכום המינימלי להוראת הקבע חייב להיות מספר לא שלילי');
   }
+  if (patch.idleLogoutMinutes !== undefined) {
+    const m = Number(patch.idleLogoutMinutes);
+    if (!Number.isFinite(m) || m < 0 || m > 240) throw new Error('זמן הניתוק בלי פעילות חייב להיות בין 0 ל-240 דקות');
+  }
+  if (patch.idleWarningSeconds !== undefined) {
+    const sec = Number(patch.idleWarningSeconds);
+    if (!Number.isInteger(sec) || sec < 5 || sec > 300) throw new Error('זמן ההתראה לפני ניתוק חייב להיות בין 5 ל-300 שניות');
+  }
   if (patch.memberKevaMinPayments !== undefined) {
     const n = Number(patch.memberKevaMinPayments);
     if (!Number.isInteger(n) || n < 0) throw new Error('מספר התשלומים המינימלי חייב להיות מספר שלם לא שלילי');
@@ -780,6 +792,8 @@ async function updateConfig(event, patch) {
     if (patch.memberKevaGroupe !== undefined) config.memberKevaGroupe = String(patch.memberKevaGroupe || '').trim();
     if (patch.memberKevaMinAmount !== undefined) config.memberKevaMinAmount = Number(patch.memberKevaMinAmount);
     if (patch.memberKevaMinPayments !== undefined) config.memberKevaMinPayments = Number(patch.memberKevaMinPayments);
+    if (patch.idleLogoutMinutes !== undefined) config.idleLogoutMinutes = Number(patch.idleLogoutMinutes);
+    if (patch.idleWarningSeconds !== undefined) config.idleWarningSeconds = Number(patch.idleWarningSeconds);
     if (patch.usagePricePerMinute !== undefined) config.usagePricePerMinute = Number(patch.usagePricePerMinute);
     config.updatedAt = new Date().toISOString();
     return { ...DEFAULT_CONFIG, ...config };
