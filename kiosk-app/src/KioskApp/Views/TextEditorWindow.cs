@@ -82,6 +82,45 @@ namespace KioskApp.Views
 
         private bool _closed;
 
+        // הלשונית הצפה מעל העורך: כל עוד העורך מוצג, הלשונית "בבעלות" העורך - וחלון בבעלות תמיד
+        // מוצג מעל הבעלים שלו (גם כשלוחצים על העורך). כשהעורך מוסתר - חוזרת לבעלים הקודם.
+        private readonly System.Collections.Generic.Dictionary<OverlayWindow, Window?> _adoptedTabs = new();
+
+        private void AdoptTabs()
+        {
+            foreach (var tab in Application.Current.Windows.OfType<OverlayWindow>().ToList())
+            {
+                if (!tab.IsVisible || _adoptedTabs.ContainsKey(tab) || tab.Owner == this) continue;
+                try
+                {
+                    _adoptedTabs[tab] = tab.Owner;
+                    tab.Owner = this;
+                }
+                catch (Exception ex)
+                {
+                    _adoptedTabs.Remove(tab);
+                    App.LogError("עורך טקסט: העברת הלשונית מעל העורך נכשלה", ex);
+                }
+            }
+            OverlayWindow.RaiseAllTabs();
+        }
+
+        private void ReleaseTabs()
+        {
+            foreach (var (tab, previous) in _adoptedTabs.ToList())
+            {
+                try
+                {
+                    if (tab.Owner == this) tab.Owner = previous != null && previous.IsLoaded ? previous : null;
+                }
+                catch (Exception ex)
+                {
+                    App.LogError("עורך טקסט: החזרת הלשונית נכשלה", ex);
+                }
+            }
+            _adoptedTabs.Clear();
+        }
+
         /// <summary>
         /// העורך פתוח אבל מסך בחירת התוכנות קפץ מעליו (קורה כשנסגר חלון אחר - הודעה, אישור הדפסה,
         /// חלון של Windows - ו-Windows מעביר את הפוקוס למסך הבחירה): מחזירים את העורך למעלה.
@@ -177,18 +216,37 @@ namespace KioskApp.Views
                     }
                 }
             };
-            var close = MakeButton("סגירת העורך", "KioskSoftButton", (_, _) => Hide());
-            close.Margin = new Thickness(16, 0, 0, 0);
+            // X לסגירה (מסתיר - הטקסט נשמר עד הניתוק), בפינה השמאלית כמו בכל התוכנות
+            var close = new Button
+            {
+                Style = Res<Style>("KioskSoftButton"),
+                Width = 46,
+                Height = 46,
+                Padding = new Thickness(0),
+                ToolTip = "סגירת העורך (הטקסט נשמר עד הניתוק)",
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M6,6 L18,18 M18,6 L6,18"),
+                    Stroke = Res<Brush>("KioskTextBrush"),
+                    StrokeThickness = 2.6,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Width = 24,
+                    Height = 24
+                }
+            };
+            close.Click += (_, _) => Hide();
 
-            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(actions);
-            left.Children.Add(close);
-
+            // מימין: הכותרת ומיד אחריה הפעולות (הדפסה, שמירה, ניקוי). משמאל: X
+            actions.Margin = new Thickness(20, 0, 0, 0);
             var barContent = new DockPanel { LastChildFill = false };
             DockPanel.SetDock(title, Dock.Left);   // ב-RTL: ימין
-            DockPanel.SetDock(left, Dock.Right);   // ב-RTL: שמאל
+            DockPanel.SetDock(actions, Dock.Left); // ב-RTL: מימין, אחרי הכותרת
+            DockPanel.SetDock(close, Dock.Right);  // ב-RTL: שמאל
             barContent.Children.Add(title);
-            barContent.Children.Add(left);
+            barContent.Children.Add(actions);
+            barContent.Children.Add(close);
 
             var bar = new Border
             {
@@ -364,13 +422,18 @@ namespace KioskApp.Views
             // Alt+F4 / סגירה אחרת - רק מסתיר (הטקסט נשמר עד הניתוק)
             Closing += (_, e) =>
             {
-                if (_closingForSessionEnd) return;
+                // חלון "בבעלות" נסגר יחד עם הבעלים - מחזירים את הלשונית לבעלים הקודם לפני סגירה
+                if (_closingForSessionEnd) { ReleaseTabs(); return; }
                 App.LogInfo("עורך טקסט: בקשת סגירה - מוסתר במקום");
                 e.Cancel = true;
                 Hide();
             };
             Closed += (_, _) => _closed = true;
-            IsVisibleChanged += (_, _) => App.LogInfo($"עורך טקסט: {(IsVisible ? "מוצג" : "הוסתר")}");
+            IsVisibleChanged += (_, _) =>
+            {
+                App.LogInfo($"עורך טקסט: {(IsVisible ? "מוצג" : "הוסתר")}");
+                if (IsVisible) AdoptTabs(); else ReleaseTabs();
+            };
         }
 
         private static T Res<T>(string key) => (T)Application.Current.Resources[key];

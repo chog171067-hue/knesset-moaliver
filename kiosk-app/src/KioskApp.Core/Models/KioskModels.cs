@@ -62,6 +62,10 @@ namespace KioskApp.Core.Models
         public string PasswordResetPhone { get; set; } = "";
         /// <summary>תעריף שימוש לדקה (לא לחברי קהילה). 0 = בלי חיוב על זמן</summary>
         public decimal UsagePricePerMinute { get; set; }
+        /// <summary>ניתוק אחרי כמה דקות בלי פעילות (0 = כבוי)</summary>
+        public double IdleLogoutMinutes { get; set; } = 2;
+        /// <summary>כמה שניות ההתראה מוצגת לפני הניתוק</summary>
+        public int IdleWarningSeconds { get; set; } = 30;
     }
 
     /// <summary>הודעה בשיחה עם הגבאי (from: user / admin)</summary>
