@@ -139,9 +139,24 @@ function normalizePhone(phone) {
   return /^0\d{8,9}$/.test(clean) ? clean : null;
 }
 
+// שם מלא: אותיות (עברית / לועזית), רווח, מקף, גרש, גרשיים ונקודה בלבד, עד 50 תווים.
+// מונע הכנסת קוד דרך השם (השם מוצג בדף הניהול ונשלח לנדרים פלוס, שדוחים תווים כמו < ו-&#).
+const DISPLAY_NAME_MAX = 50;
+const DISPLAY_NAME_PATTERN = /^[A-Za-z\u05D0-\u05EA \-'"\u05F3\u05F4.]+$/;
+
+function cleanDisplayName(displayName, { requireTwoWords = false } = {}) {
+  const name = String(displayName || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2) throw new Error('יש להזין שם מלא');
+  if (name.length > DISPLAY_NAME_MAX) throw new Error(`השם ארוך מדי (עד ${DISPLAY_NAME_MAX} תווים)`);
+  if (!DISPLAY_NAME_PATTERN.test(name)) throw new Error('השם יכול להכיל רק אותיות, רווח, מקף, גרש ונקודה');
+  if (requireTwoWords && name.split(' ').length < 2) throw new Error('יש להזין שם פרטי ושם משפחה');
+  return name;
+}
+
 function toPublicUser(user) {
   if (!user) return null;
-  const { passwordSalt, passwordHash, tempPasswordSalt, tempPasswordHash, tempFailedAttempts, ...publicFields } = user;
+  const { passwordSalt, passwordHash, tempPasswordSalt, tempPasswordHash, tempFailedAttempts,
+    failedLogins, lastFailedLoginAt, lockCount, lastLockAt, ...publicFields } = user;
   return publicFields;
 }
 
@@ -186,7 +201,7 @@ async function findUserByUsername(event, username) {
 async function createUser(event, { username, password, displayName, phone }) {
   const cleanUsername = String(username || '').trim();
   if (!cleanUsername) throw new Error('שם משתמש הוא שדה חובה');
-  if (String(displayName || '').trim().length < 2) throw new Error('שם מלא הוא שדה חובה (נדרש לתשלומים בנדרים פלוס)');
+  const cleanName = cleanDisplayName(displayName);
   const cleanPhone = normalizePhone(phone);
   if (!cleanPhone) throw new Error('יש להזין מספר טלפון תקין (נדרש לתשלומים בנדרים פלוס)');
   if (!password || String(password).length < 4) throw new Error('הסיסמה חייבת להכיל לפחות 4 תווים');
@@ -206,7 +221,7 @@ async function createUser(event, { username, password, displayName, phone }) {
       // שם מלא, לתצוגה בממשק הניהול ולשליחה כ"שם משלם" לנדרים פלוס בהטענת
       // כסף (ראו library-topup-init.js) - אופציונלי כדי לא לשבור משתמשים
       // ישנים שנוצרו בלי השדה הזה.
-      displayName: String(displayName || '').trim(),
+      displayName: cleanName,
       phone: cleanPhone,
       passwordSalt: salt,
       passwordHash: hash,
@@ -221,8 +236,7 @@ async function createUser(event, { username, password, displayName, phone }) {
 
 // עדכון שם מלא + טלפון (שניהם נשלחים לנדרים פלוס בכל הטענה - המוסד מחייב אותם)
 async function setUserDetails(event, { userId, displayName, phone }) {
-  const name = String(displayName || '').trim();
-  if (name.length < 2) throw new Error('יש להזין שם מלא');
+  const name = cleanDisplayName(displayName);
   const cleanPhone = normalizePhone(phone);
   if (!cleanPhone) throw new Error('יש להזין מספר טלפון תקין (למשל 0501234567)');
 
@@ -249,6 +263,7 @@ async function resetPassword(event, { userId, newPassword }) {
     user.passwordSalt = salt;
     user.passwordHash = hash;
     clearTempPassword(user);
+    clearLoginLock(user);
     user.updatedAt = new Date().toISOString();
     return toPublicUser(user);
   });
@@ -388,6 +403,8 @@ async function issueTemporaryPassword(event, { userId, phone }) {
     u.tempPasswordHash = hash;
     u.tempPasswordExpiresAt = expiresAt;
     u.tempFailedAttempts = 0;
+    // מי שקיבל סיסמה זמנית בטלפון יכול להיכנס מיד, גם אם החשבון ננעל בגלל ניסיונות שגויים
+    clearLoginLock(u);
     u.updatedAt = new Date().toISOString();
     return toPublicUser(u);
   });
@@ -395,43 +412,113 @@ async function issueTemporaryPassword(event, { userId, phone }) {
   return { tempPassword, expiresAt, user, ttlMinutes: TEMP_PASSWORD_TTL_MINUTES };
 }
 
+// ===================== נעילה אחרי ניסיונות סיסמה שגויים =====================
+//
+// נעילה של החשבון בלבד (של אותה ת"ז) - העמדה עצמה ושאר החשבונות ממשיכים לעבוד.
+// אחרי LOGIN_MAX_FAILED סיסמאות שגויות ברצף החשבון ננעל ל-5 דקות; נעילה נוספת באותה
+// יממה - ל-15 דקות. הנעילה קצרה בכוונה, כדי שמי שמקליד ת"ז של אדם אחר לא יוכל
+// לחסום לו את החשבון לאורך זמן. כניסה מוצלחת מאפסת את המונה.
+const LOGIN_MAX_FAILED = 5;
+const LOGIN_LOCK_MINUTES = [5, 15];
+// ניסיונות שגויים ישנים (מלפני יותר משעה) לא נספרים
+const LOGIN_FAILED_WINDOW_MS = 60 * 60 * 1000;
+const LOGIN_LOCK_ESCALATION_MS = 24 * 60 * 60 * 1000;
+
+function clearLoginLock(user) {
+  delete user.failedLogins;
+  delete user.lastFailedLoginAt;
+  delete user.lockedUntil;
+  delete user.lockCount;
+  delete user.lastLockAt;
+}
+
+function isLoginLocked(user, now = Date.now()) {
+  return !!(user.lockedUntil && Date.parse(user.lockedUntil) > now);
+}
+
+function lockedResult(lockedUntil, now = Date.now()) {
+  const minutesLeft = Math.max(1, Math.ceil((Date.parse(lockedUntil) - now) / 60000));
+  return {
+    ok: false,
+    locked: true,
+    minutesLeft,
+    message: `בגלל כמה ניסיונות סיסמה שגויים, החשבון נעול זמנית. אפשר לנסות שוב בעוד ${minutesLeft} ${minutesLeft === 1 ? 'דקה' : 'דקות'}.`
+  };
+}
+
+async function resetLoginFailures(event, userId) {
+  const store = getKioskStore(event);
+  await writeWithRetry(store, USERS_KEY, {}, (users) => {
+    const u = users[userId];
+    if (u && (u.failedLogins || u.lockCount || u.lockedUntil)) clearLoginLock(u);
+    return null;
+  });
+}
+
 // אימות כניסה בעמדה. מחזיר:
-//   { ok: false }                         - פרטים שגויים
-//   { ok: true, user, viaTemp: false }    - סיסמה רגילה
-//   { ok: true, user, viaTemp: true }     - סיסמה זמנית בתוקף: חובה להחליף סיסמה
-// בכישלון כשיש סיסמה זמנית פעילה - סופרים ניסיון שגוי, ואחרי כמה ניסיונות מוחקים אותה.
+//   { ok: false }                                        - פרטים שגויים
+//   { ok: false, locked: true, minutesLeft, message }    - החשבון נעול זמנית (בלי לבדוק את הסיסמה)
+//   { ok: true, user, viaTemp: false }                   - סיסמה רגילה
+//   { ok: true, user, viaTemp: true }                    - סיסמה זמנית בתוקף: חובה להחליף סיסמה
+// כל ניסיון שגוי נספר (וגם נספר מול סיסמה זמנית פעילה - אחרי כמה ניסיונות היא נמחקת).
 async function authenticateKioskUser(event, { username, password }) {
   const user = await findUserByUsername(event, username);
   if (!user) return { ok: false };
+  if (isLoginLocked(user)) return lockedResult(user.lockedUntil);
   const pwd = String(password);
+  const hadFailures = !!(user.failedLogins || user.lockCount || user.lockedUntil);
 
   if (verifyPassword(pwd, user.passwordSalt, user.passwordHash)) {
+    if (hadFailures) await resetLoginFailures(event, user.id).catch(() => {});
     return { ok: true, user, viaTemp: false };
   }
-
-  if (!hasActiveTempPassword(user)) return { ok: false };
-
-  if (verifyPassword(pwd, user.tempPasswordSalt, user.tempPasswordHash)) {
+  if (hasActiveTempPassword(user) && verifyPassword(pwd, user.tempPasswordSalt, user.tempPasswordHash)) {
+    if (hadFailures) await resetLoginFailures(event, user.id).catch(() => {});
     return { ok: true, user, viaTemp: true };
   }
 
-  // ניסיון שגוי בזמן שיש סיסמה זמנית - נספר
+  // ניסיון שגוי - נספר באותה כתיבה גם מול הסיסמה הזמנית וגם לנעילת החשבון
   const store = getKioskStore(event);
-  const burned = await writeWithRetry(store, USERS_KEY, {}, (users) => {
+  const outcome = await writeWithRetry(store, USERS_KEY, {}, (users) => {
     const u = users[user.id];
-    if (!u || !hasActiveTempPassword(u)) return false;
-    u.tempFailedAttempts = (u.tempFailedAttempts || 0) + 1;
-    if (u.tempFailedAttempts >= TEMP_PASSWORD_MAX_FAILED_LOGINS) {
-      clearTempPassword(u);
-      return true;
+    if (!u) return { burned: false, lockedUntil: null };
+    const now = Date.now();
+    if (isLoginLocked(u, now)) return { burned: false, lockedUntil: u.lockedUntil };
+
+    let burned = false;
+    if (hasActiveTempPassword(u, now)) {
+      u.tempFailedAttempts = (u.tempFailedAttempts || 0) + 1;
+      if (u.tempFailedAttempts >= TEMP_PASSWORD_MAX_FAILED_LOGINS) {
+        clearTempPassword(u);
+        burned = true;
+      }
     }
-    return false;
+
+    const recentFailure = u.lastFailedLoginAt && now - Date.parse(u.lastFailedLoginAt) < LOGIN_FAILED_WINDOW_MS;
+    u.failedLogins = (recentFailure ? (u.failedLogins || 0) : 0) + 1;
+    u.lastFailedLoginAt = new Date(now).toISOString();
+    let lockedUntil = null;
+    if (u.failedLogins >= LOGIN_MAX_FAILED) {
+      const recentLock = u.lastLockAt && now - Date.parse(u.lastLockAt) < LOGIN_LOCK_ESCALATION_MS;
+      u.lockCount = recentLock ? (u.lockCount || 0) + 1 : 1;
+      const minutes = LOGIN_LOCK_MINUTES[Math.min(u.lockCount, LOGIN_LOCK_MINUTES.length) - 1];
+      u.lockedUntil = new Date(now + minutes * 60 * 1000).toISOString();
+      u.lastLockAt = new Date(now).toISOString();
+      u.failedLogins = 0;
+      lockedUntil = u.lockedUntil;
+    }
+    return { burned, lockedUntil };
   });
-  if (burned) {
+
+  if (outcome.burned) {
     await appendPasswordResetLog(event, {
       userId: user.id, username: user.username, phone: user.phone,
       outcome: 'temp-burned', note: `הסיסמה הזמנית בוטלה אחרי ${TEMP_PASSWORD_MAX_FAILED_LOGINS} ניסיונות כניסה שגויים`
     }).catch(() => {});
+  }
+  if (outcome.lockedUntil) {
+    console.warn(`[kiosk-login] החשבון ${user.id} ננעל זמנית עד ${outcome.lockedUntil} אחרי ניסיונות סיסמה שגויים`);
+    return lockedResult(outcome.lockedUntil);
   }
   return { ok: false };
 }
@@ -440,9 +527,7 @@ async function authenticateKioskUser(event, { username, password }) {
 // משתנה. הסיסמה הנוכחית נבדקה כבר (authenticateKioskUser) בפונקציה הקוראת.
 // newPassword ריק = הסיסמה לא משתנה. הסיסמה - 4 עד 8 ספרות, כמו בפתיחת חשבון.
 async function updateOwnAccount(event, { userId, displayName, phone, newPassword }) {
-  const name = String(displayName || '').trim().replace(/\s+/g, ' ');
-  if (name.length < 2) throw new Error('יש להזין שם מלא');
-  if (name.split(' ').length < 2) throw new Error('יש להזין שם פרטי ושם משפחה');
+  const name = cleanDisplayName(displayName, { requireTwoWords: true });
   const cleanPhone = normalizePhone(phone);
   if (!cleanPhone) throw new Error('יש להזין מספר טלפון תקין (למשל 0501234567)');
   const next = String(newPassword || '');
@@ -826,9 +911,7 @@ const SIGNUP_PASSWORD_PATTERN = /^\d{4,8}$/;
 
 // בדיקת הפרטים שהוקלדו בעמדה. מחזיר אותם מנוקים, או זורק שגיאה בעברית.
 function validateSignupDetails({ tz, displayName, phone, password }) {
-  const name = String(displayName || '').trim().replace(/\s+/g, ' ');
-  if (name.length < 2) throw new Error('יש להזין שם מלא');
-  if (name.split(' ').length < 2) throw new Error('יש להזין שם פרטי ושם משפחה');
+  const name = cleanDisplayName(displayName, { requireTwoWords: true });
 
   const cleanTz = String(tz || '').replace(/\D/g, '');
   if (!isValidIsraeliId(cleanTz)) throw new Error('מספר תעודת הזהות אינו תקין. יש לבדוק את המספר (כולל ספרת הביקורת)');
@@ -958,6 +1041,35 @@ async function claimPendingTopupForProcessing(event, token) {
     entry.status = 'processing';
     return { alreadyHandled: false, entry: { ...entry } };
   }));
+}
+
+// אחרי הקמת העסקה בנדרים (CreateTransaction): שומרים את המזהה שהוחזר. ה-CallBack של האייפרם
+// מחזיר אותו בשדה TransactionId, וכך מוודאים שהאישור שייך בדיוק לעסקה שהשרת שלנו הקים.
+async function attachNedarimCreateId(event, token, createId) {
+  const id = String(createId || '').trim();
+  if (!id) throw new Error('נדרים פלוס לא החזירו מזהה עסקה');
+  const store = getKioskStore(event);
+  await retryWhileTokenUnknown(() => writeWithRetry(store, PENDING_TOPUPS_KEY, {}, (pending) => {
+    const entry = pending[token];
+    if (!entry) throw unknownTokenError();
+    entry.nedarimCreateId = id;
+    return null;
+  }));
+}
+
+// ל-CallBack: הרשומה המלאה של תשלום ממתין (או null אם האסימון לא מוכר גם אחרי המתנה)
+async function getPendingTopupEntry(event, token) {
+  const store = getKioskStore(event);
+  try {
+    return await retryWhileTokenUnknown(async () => {
+      const pending = (await store.get(PENDING_TOPUPS_KEY, { type: 'json' })) || {};
+      if (!pending[token]) throw unknownTokenError();
+      return { ...pending[token] };
+    });
+  } catch (err) {
+    if (err.unknownToken) return null;
+    throw err;
+  }
 }
 
 // שמירת אישור תשלום שלא שויך לחשבון, לטיפול ידני (ראו ORPHAN_TOPUPS_KEY)
@@ -1641,6 +1753,8 @@ module.exports = {
   chargeForUsage,
   createPendingSignup,
   confirmPendingTopup,
+  attachNedarimCreateId,
+  getPendingTopupEntry,
   recordOrphanTopup,
   getPendingTopupStatus,
   processNedarimWebhookTransaction,

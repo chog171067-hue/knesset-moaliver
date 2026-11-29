@@ -3,14 +3,8 @@
 // מהחשבון המקושר (לפי ת"ז) של המשתמש המחובר - כדי שאי אפשר יהיה לטעון כסף
 // לחשבון קיוסק של מישהו אחר דרך קריאת API ישירה.
 const { requirePersonalLibraryLink } = require('./lib/personal-library-auth');
-const { createPendingTopup } = require('./lib/kiosk-store');
-const { createServerTransaction } = require('./lib/library-nedarim');
-
-function buildCallbackUrl(event) {
-  if (process.env.LIBRARY_NEDARIM_CALLBACK_URL) return process.env.LIBRARY_NEDARIM_CALLBACK_URL;
-  const host = (event.headers && event.headers.host) || '';
-  return `https://${host}/.netlify/functions/library-nedarim-callback`;
-}
+const { createPendingTopup, attachNedarimCreateId } = require('./lib/kiosk-store');
+const { createServerTransaction, buildCallbackUrl } = require('./lib/library-nedarim');
 
 exports.handler = async function (event, context) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
@@ -40,6 +34,8 @@ exports.handler = async function (event, context) {
       tz: auth.verifiedTz,
       phone: auth.phone
     });
+    // המזהה נשמר כדי שה-CallBack יאושר רק על העסקה הזו בדיוק
+    await attachNedarimCreateId(event, pending.token, transactionId);
 
     return { statusCode: 200, headers, body: JSON.stringify({ success: true, token: pending.token, transactionId }) };
   } catch (error) {

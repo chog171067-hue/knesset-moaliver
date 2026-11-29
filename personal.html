@@ -1881,9 +1881,7 @@
     let gabaiPollInterval = null;
 
     function escapeHtmlText(str) {
-        const div = document.createElement('div');
-        div.innerText = str == null ? '' : String(str);
-        return div.innerHTML;
+        return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     // בדיקה שקטה (בלי לסמן כנקרא) - רק כדי להדליק/לכבות את הנקודה האדומה

@@ -1004,26 +1004,25 @@
             const created = u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : '-';
             tbody.innerHTML += `
                 <tr>
-                    <td>${u.fullName || '-'}</td>
-                    <td>${u.email || '-'}</td>
-                    <td>${u.verifiedTz || '-'}</td>
-                    <td>${u.memberCard.phone || u.verifiedPhone || '-'}</td>
-                    <td>${u.memberCard.city || '-'}</td>
-                    <td>${u.memberCard.shevet || '-'}</td>
-                    <td>${u.provider}</td>
+                    <td>${escapeHtml(u.fullName) || '-'}</td>
+                    <td>${escapeHtml(u.email) || '-'}</td>
+                    <td>${escapeHtml(u.verifiedTz) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.phone || u.verifiedPhone) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.city) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.shevet) || '-'}</td>
+                    <td>${escapeHtml(u.provider)}</td>
                     <td>${created}</td>
                     <td>${u.confirmedAt ? '<span class="badge-success">כן</span>' : '<span class="badge-danger">לא</span>'}</td>
-                    <td><button class="view-card-btn" onclick="showMemberCard('${u.id}')">🪪 כרטיס מלא</button></td>
+                    <td><button class="view-card-btn" onclick="showMemberCard('${escapeHtml(u.id)}')">🪪 כרטיס מלא</button></td>
                 </tr>
             `;
         });
     }
 
     // --- מודאל כרטיס חבר קהילה מלא (לצפייה בלבד) ---
+    // בריחה מלאה (כולל מירכאות וגרש) - בטוח גם בתוך תכונות כמו value="..." ו-onclick='...'
     function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.innerText = str == null ? '' : String(str);
-        return div.innerHTML;
+        return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     function showMemberCard(userId) {
@@ -1102,8 +1101,8 @@
                     tbody.innerHTML += `
                         <tr>
                             <td>${dt}</td>
-                            <td>${r.email || '-'}</td>
-                            <td>${(r.pageLabels || []).join(', ') || '-'}</td>
+                            <td>${escapeHtml(r.email) || '-'}</td>
+                            <td>${escapeHtml((r.pageLabels || []).join(', ')) || '-'}</td>
                             <td>${r.success ? '<span class="badge-success">נשלח</span>' : '<span class="badge-danger">נכשל</span>'}</td>
                         </tr>
                     `;
@@ -1565,7 +1564,7 @@
             const anyUnread = gabaiThreads.some(t => t.unreadByAdmin);
             document.getElementById('gabaiAdminUnreadDot').style.display = anyUnread ? 'inline-block' : 'none';
         } catch (err) {
-            listDiv.innerHTML = `<div class="chat-empty" style="color:#c53030; padding:14px;">${err.message}</div>`;
+            listDiv.innerHTML = `<div class="chat-empty" style="color:#c53030; padding:14px;">${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -1582,7 +1581,7 @@
             const dot = t.unreadByAdmin ? '<span class="unread-dot"></span>' : '';
             const fromPrefix = t.lastMessageFrom === 'admin' ? 'את/ה: ' : '';
             return `
-                <div class="gabai-thread-item${activeCls}" onclick="openGabaiThread('${t.userId}')">
+                <div class="gabai-thread-item${activeCls}" onclick="openGabaiThread('${escapeHtml(t.userId)}')">
                     <div class="gt-top"><span class="gt-name">${dot}${escapeHtml(t.userName || t.userEmail)}</span><span class="gt-time">${time}</span></div>
                     <div class="gt-preview">${fromPrefix}${escapeHtml(t.lastMessagePreview || '')}</div>
                 </div>
@@ -1610,7 +1609,7 @@
             const anyUnread = gabaiThreads.some(t => t.unreadByAdmin);
             document.getElementById('gabaiAdminUnreadDot').style.display = anyUnread ? 'inline-block' : 'none';
         } catch (err) {
-            document.getElementById('gabaiConvMessages').innerHTML = `<div class="chat-empty" style="color:#c53030;">${err.message}</div>`;
+            document.getElementById('gabaiConvMessages').innerHTML = `<div class="chat-empty" style="color:#c53030;">${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -1717,7 +1716,7 @@
             const hasThread = gabaiThreads.some(t => t.userId === u.id);
             const badge = hasThread ? '<span style="font-size:11px; color:#2b6cb0;">(יש שיחה קיימת)</span>' : '';
             return `
-                <div class="gabai-thread-item" onclick="selectNewGabaiUser('${u.id}')">
+                <div class="gabai-thread-item" onclick="selectNewGabaiUser('${escapeHtml(u.id)}')">
                     <div class="gt-top"><span class="gt-name">${escapeHtml(u.fullName || u.email)}</span>${badge}</div>
                     <div class="gt-preview">${escapeHtml(u.email)}${u.verifiedTz ? ' · ת.ז ' + escapeHtml(u.verifiedTz) : ''}</div>
                 </div>
@@ -2255,7 +2254,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             html += '</tbody></table></div>';
             document.getElementById('libraryActionBody').innerHTML = html;
         } catch (err) {
-            document.getElementById('libraryActionBody').innerHTML = `<div style="color:#c53030;">${err.message}</div>`;
+            document.getElementById('libraryActionBody').innerHTML = `<div style="color:#c53030;">${escapeHtml(err.message)}</div>`;
         }
     }
 

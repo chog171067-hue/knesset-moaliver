@@ -81,8 +81,8 @@
   `-add-balance`, `-reset-password`, `-set-active`, `-set-details`, `-set-exit`,
   `-user-transactions`, `-password-resets`, `-waiting-credits`, `library-config` (POST),
   `library-store-mode`.
-- **אזור אישי באתר**: `library-personal-get-balance`, `-history`, `-link`, `-topup-init`.
-- **נדרים פלוס**: `library-nedarim-callback` (CallBack של האייפרם, אימות IP),
+- **אזור אישי באתר**: `library-personal-get-balance`, `-history`, `-topup-init`.
+- **נדרים פלוס**: `library-nedarim-callback` (CallBack של האייפרם: IP, חתימה אם יש, Status=OK, מזהה העסקה שהוקמה, סכום ומוסד),
   `nedarim-webhook` (עדכוני עסקאות של המוסד, חתימת HMAC).
 - **ימות המשיח**: `library-yemot-password-reset`.
 - דפים סטטיים: `kiosk-topup-wrapper.html` (דף מתווך לאייפרם בעמדה), `kiosk-payment-done.html`

@@ -104,4 +104,11 @@ function buildOnlinePaymentUrl({ amount, token, fullName, tz, phone, redirectUrl
   return `https://www.matara.pro/nedarimplus/online/?${params.toString().replace(/\+/g, '%20')}`;
 }
 
-module.exports = { KIOSK_NEDARIM_GROUPE, getLibraryNedarimCredentials, createServerTransaction, buildOnlinePaymentUrl };
+// כתובת ה-CallBack של האייפרם (library-nedarim-callback) - אותה כתובת לכל זרימות ההטענה
+function buildCallbackUrl(event) {
+  if (process.env.LIBRARY_NEDARIM_CALLBACK_URL) return process.env.LIBRARY_NEDARIM_CALLBACK_URL;
+  const host = (event.headers && event.headers.host) || '';
+  return `https://${host}/.netlify/functions/library-nedarim-callback`;
+}
+
+module.exports = { KIOSK_NEDARIM_GROUPE, getLibraryNedarimCredentials, createServerTransaction, buildOnlinePaymentUrl, buildCallbackUrl };

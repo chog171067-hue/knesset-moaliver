@@ -28,6 +28,9 @@ exports.handler = async function (event) {
     // קודם אימות "רגיל" - הוא גם סופר ניסיונות שגויים מול סיסמה זמנית, כך שאי אפשר
     // לעקוף את מגבלת הניסיונות של מסך הכניסה דרך הכתובת הזו.
     const check = await authenticateKioskUser(event, { username, password: currentPassword });
+    if (check.locked) {
+      return { statusCode: 429, headers, body: JSON.stringify({ success: false, locked: true, minutesLeft: check.minutesLeft, error: check.message }) };
+    }
     if (!check.ok) {
       return { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'הסיסמה הזמנית שגויה או שפג תוקפה - יש להתקשר שוב לקבלת סיסמה חדשה' }) };
     }
