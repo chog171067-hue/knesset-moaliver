@@ -293,6 +293,39 @@ namespace KioskApp.Core
             };
         }
 
+        // ===== קבצים שהגבאי שלח להדפסה =====
+
+        public async Task<List<SentFile>> GetSentFilesAsync(string userId, CancellationToken ct = default)
+        {
+            var (statusCode, response) = await PostRawAsync<SentFilesResponse>(
+                "/.netlify/functions/library-station-sent-files", new { action = "list", userId }, ct);
+            if (!response.Success) throw new KioskApiException(response.Error ?? "טעינת הקבצים נכשלה", statusCode);
+            return response.Files ?? new List<SentFile>();
+        }
+
+        public async Task<byte[]> DownloadSentFileAsync(string userId, string id, CancellationToken ct = default)
+        {
+            var (statusCode, response) = await PostRawAsync<SentFileContentResponse>(
+                "/.netlify/functions/library-station-sent-files", new { action = "download", userId, id }, ct);
+            if (!response.Success || string.IsNullOrEmpty(response.ContentBase64))
+                throw new KioskApiException(response.Error ?? "הורדת הקובץ נכשלה", statusCode);
+            return Convert.FromBase64String(response.ContentBase64);
+        }
+
+        /// <summary>הדפסה בחינם של קובץ שנשלח (פעם אחת). זורק אם כבר נוצלה</summary>
+        public async Task UseFreeSentFilePrintAsync(string userId, string id, int pages, CancellationToken ct = default)
+        {
+            var (statusCode, response) = await PostRawAsync<ApiEnvelope>(
+                "/.netlify/functions/library-station-sent-files", new { action = "free-print", userId, id, pages }, ct);
+            if (!response.Success) throw new KioskApiException(response.Error ?? "ההדפסה בחינם נכשלה", statusCode);
+        }
+
+        public async Task MarkSentFilePrintedAsync(string userId, string id, CancellationToken ct = default)
+        {
+            await PostRawAsync<ApiEnvelope>(
+                "/.netlify/functions/library-station-sent-files", new { action = "printed", userId, id }, ct);
+        }
+
         private static object ToPayload(SignupDetails d) =>
             new { tz = d.Tz, displayName = d.DisplayName, phone = d.Phone, password = d.Password };
 
@@ -573,6 +606,17 @@ namespace KioskApp.Core
             public string? Token { get; set; }
             public string? Url { get; set; }
             public decimal Amount { get; set; }
+        }
+
+        private class SentFilesResponse : ApiEnvelope
+        {
+            public List<SentFile>? Files { get; set; }
+        }
+
+        private class SentFileContentResponse : ApiEnvelope
+        {
+            public string? FileName { get; set; }
+            public string? ContentBase64 { get; set; }
         }
 
         private class KevaChargeCheckResponse : ApiEnvelope

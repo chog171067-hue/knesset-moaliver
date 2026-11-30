@@ -189,4 +189,18 @@ namespace KioskApp.Core.Models
         public decimal Amount { get; set; }
         public decimal? Balance { get; set; }
     }
+
+    /// <summary>קובץ שהגבאי שלח להדפסה (library-station-sent-files)</summary>
+    public class SentFile
+    {
+        public string Id { get; set; } = "";
+        public string FileName { get; set; } = "";
+        public long Size { get; set; }
+        public string? Message { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset ExpiresAt { get; set; }
+        /// <summary>ההדפסה הבאה בחינם (חינם - פעם אחת לכל משתמש)</summary>
+        public bool Free { get; set; }
+        public DateTimeOffset? PrintedAt { get; set; }
+    }
 }
