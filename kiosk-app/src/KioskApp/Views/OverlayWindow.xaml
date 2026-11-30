@@ -130,6 +130,10 @@
                 <Button Style="{StaticResource TabMenuButton}" Click="OnPrintAreaClick">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="אזור הדפסות" />
+                        <Border x:Name="SentFilesBadge" Background="#E04A3A" CornerRadius="9" Padding="8,1"
+                                Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="נשלח אליך" FontSize="12" Foreground="White" FontWeight="Bold" />
+                        </Border>
                         <Border x:Name="PrintAreaBadge" Background="{StaticResource KioskAccentBrush}" CornerRadius="9" Padding="8,1"
                                 Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
                             <TextBlock x:Name="PrintAreaCount" FontSize="12" Foreground="White" FontWeight="Bold" />

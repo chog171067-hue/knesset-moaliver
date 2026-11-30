@@ -193,6 +193,11 @@ namespace KioskApp.Services
                 if (PrepaidJobs.TryRemove(document, out var prepaid))
                 {
                     if (paused) TryResumeJob(printerName, jobId);
+                    if (prepaid.TransactionId.Length == 0)
+                    {
+                        App.LogInfo($"הדפסה: עבודה {jobId} נשלחה מהעמדה בחינם");
+                        return;
+                    }
                     _lastCharged = (printerName, jobId, prepaid.UserId, prepaid.TransactionId, DateTime.Now);
                     _lastChargedRefunded = false;
                     App.LogInfo($"הדפסה: עבודה {jobId} נשלחה מהעמדה - כבר אושרה וחויבה");
@@ -685,7 +690,8 @@ namespace KioskApp.Services
 
             var pages = valid.Sum(i => i.Pages);
             var price = App.Session.Config?.PricePerPage ?? 0;
-            var cost = Math.Round(pages * price, 2);
+            // קובץ שהגבאי שלח בחינם - לא נכנס לסכום
+            var cost = Math.Round(valid.Where(i => !i.Free).Sum(i => i.Pages) * price, 2);
             var what = valid.Count == 1 ? valid[0].ChargeTitle : $"{valid.Count} הדפסות מאזור ההדפסות";
             if (AskChoice(what, pages, cost, allowArea: false) != PrintChoice.PrintNow) return 0;
 
@@ -728,7 +734,29 @@ namespace KioskApp.Services
                 }
                 else
                 {
-                    var documentName = await ChargePrepaidAsync(printer, userId, item.Pages, item.ChargeTitle);
+                    string? documentName;
+                    if (item.Free && item.SentFileId != null)
+                    {
+                        // קובץ שהגבאי שלח בחינם: השרת מאשר ומסמן (פעם אחת), בלי חיוב
+                        try
+                        {
+                            await _apiClient.UseFreeSentFilePrintAsync(userId, item.SentFileId, item.Pages);
+                        }
+                        catch (Exception ex)
+                        {
+                            App.LogError($"אזור הדפסות: הדפסה בחינם של \"{item.ChargeTitle}\" נכשלה", ex);
+                            KioskMessageDialog.ShowMessage(App.ActiveWindow(), KioskMessageKind.Error, "ההדפסה נעצרה",
+                                ex is KioskApiException ? ex.Message : "אין חיבור לשרת כרגע. אפשר לנסות שוב בעוד רגע.");
+                            break;
+                        }
+                        documentName = $"קיוסק - {Guid.NewGuid():N}";
+                        PrepaidJobs[documentName] = (userId, ""); // בלי עסקה - אין מה להחזיר
+                        App.LogInfo($"הדפסה בחינם (נשלח ע\"י הגבאי): \"{item.ChargeTitle}\" {item.Pages} עמודים");
+                    }
+                    else
+                    {
+                        documentName = await ChargePrepaidAsync(printer, userId, item.Pages, item.ChargeTitle);
+                    }
                     if (documentName == null) break;
                     try
                     {
@@ -736,6 +764,8 @@ namespace KioskApp.Services
                             await PdfPrinter.PrintAsync(item.DocumentData!, printer, documentName, item.SelectedPages);
                         else
                             TextPrinter.Print(TextPrinter.LoadDocument(item.DocumentData!), printer, documentName);
+                        if (item.SentFileId != null && !item.Free)
+                            _ = _apiClient.MarkSentFilePrintedAsync(userId, item.SentFileId).ContinueWith(_ => { });
                         PrintArea.Remove(item);
                         printed++;
                     }
@@ -759,7 +789,7 @@ namespace KioskApp.Services
         /// <summary>הדפסה ששולחת העמדה נכשלה אחרי החיוב (לא נשלחה) - מחזירים את הכסף</summary>
         public async Task RefundPrepaidAsync(string documentName)
         {
-            if (PrepaidJobs.TryRemove(documentName, out var prepaid))
+            if (PrepaidJobs.TryRemove(documentName, out var prepaid) && prepaid.TransactionId.Length > 0)
             {
                 _lastChargedRefunded = true;
                 await RefundAsync(prepaid.UserId, prepaid.TransactionId, notify: true);

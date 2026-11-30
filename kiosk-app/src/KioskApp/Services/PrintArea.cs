@@ -31,6 +31,11 @@ namespace KioskApp.Services
         // נשמר בזיכרון בלבד, ונשלח למדפסת רק כשמדפיסים
         public byte[]? DocumentData { get; init; }
 
+        /// <summary>קובץ שהגבאי שלח (library-station-sent-files) - המזהה שלו; null לכל השאר</summary>
+        public string? SentFileId { get; init; }
+        /// <summary>קובץ שנשלח בחינם - לא מחויב (פעם אחת)</summary>
+        public bool Free { get; init; }
+
         /// <summary>טקסט לחיוב / להיסטוריה: "מקור - שם"</summary>
         public string ChargeTitle => string.IsNullOrWhiteSpace(Title) ? Source : $"{Source} - {Title}";
     }

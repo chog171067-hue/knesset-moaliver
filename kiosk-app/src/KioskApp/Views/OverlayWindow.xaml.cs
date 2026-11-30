@@ -77,8 +77,14 @@ namespace KioskApp.Views
 
             // תשובה חדשה מהגבאי - בדיקה עכשיו ואחת לדקה
             _ = CheckGabaiUnreadAsync();
+            _ = CheckSentFilesAsync();
             _gabaiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
-            _gabaiTimer.Tick += async (_, _) => await CheckGabaiUnreadAsync();
+            var ticks = 0;
+            _gabaiTimer.Tick += async (_, _) =>
+            {
+                await CheckGabaiUnreadAsync();
+                if (++ticks % 5 == 0) await CheckSentFilesAsync(); // קבצים מהגבאי - כל 5 דקות
+            };
             _gabaiTimer.Start();
 
             if (_pickerMode) return; // מסך בחירת התוכנה - אין תוכנה לשמור עליה
@@ -282,6 +288,35 @@ namespace KioskApp.Views
         /// <summary>עצירת שומר החלונות (לפני ניתוק - שלא "יחזיר" חלונות של תוכנות שנסגרות)</summary>
         public void StopGuard() => _guardTimer?.Stop();
 
+        // קבצים שהגבאי שלח להדפסה ועוד לא הודפסו: תגית בלשונית, והודעה פעם אחת בכל התחברות
+        private static string? _sentFilesNotifiedSession;
+        private int _sentFilesWaiting;
+
+        private async System.Threading.Tasks.Task CheckSentFilesAsync()
+        {
+            var userId = App.Session.CurrentUser?.Id;
+            if (string.IsNullOrEmpty(userId)) return;
+            try
+            {
+                var files = await App.ApiClient.GetSentFilesAsync(userId);
+                _sentFilesWaiting = files.Count(f => f.PrintedAt == null);
+                SentFilesBadge.Visibility = _sentFilesWaiting > 0 ? Visibility.Visible : Visibility.Collapsed;
+                var sessionKey = $"{userId}|{App.Session.LoginTime:O}";
+                if (_sentFilesWaiting > 0 && _sentFilesNotifiedSession != sessionKey)
+                {
+                    _sentFilesNotifiedSession = sessionKey;
+                    var open = KioskMessageDialog.ShowChoice(this, KioskMessageKind.Info, "נשלחו אליך קבצים להדפסה",
+                        _sentFilesWaiting == 1 ? "הגבאי שלח לך קובץ להדפסה." : $"הגבאי שלח לך {_sentFilesWaiting} קבצים להדפסה.",
+                        "לצפייה", "אחר כך");
+                    if (open) new PrintAreaWindow(openSent: true) { Owner = this }.ShowDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("הלשונית: כשל בבדיקת קבצים שנשלחו", ex);
+            }
+        }
+
         private async System.Threading.Tasks.Task CheckGabaiUnreadAsync()
         {
             var userId = App.Session.CurrentUser?.Id;
@@ -454,7 +489,8 @@ namespace KioskApp.Views
 
         private void OnPrintAreaClick(object sender, RoutedEventArgs e)
         {
-            new PrintAreaWindow { Owner = this }.ShowDialog();
+            new PrintAreaWindow(openSent: _sentFilesWaiting > 0 && PrintArea.Count == 0) { Owner = this }.ShowDialog();
+            _ = CheckSentFilesAsync();
         }
 
         private void UpdatePrintAreaBadge()
