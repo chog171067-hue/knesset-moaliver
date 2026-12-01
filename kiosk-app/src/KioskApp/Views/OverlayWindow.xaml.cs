@@ -288,8 +288,9 @@ namespace KioskApp.Views
         /// <summary>עצירת שומר החלונות (לפני ניתוק - שלא "יחזיר" חלונות של תוכנות שנסגרות)</summary>
         public void StopGuard() => _guardTimer?.Stop();
 
-        // קבצים שהגבאי שלח להדפסה ועוד לא הודפסו: תגית בלשונית, והודעה פעם אחת בכל התחברות
-        private static string? _sentFilesNotifiedSession;
+        // קבצים שהגבאי שלח להדפסה ועוד לא הודפסו: תגית בלשונית. ההודעה (חלון) - רק בפעם הראשונה
+        // שהקובץ מוצג למשתמש; אחר כך רק התגית
+        private static bool _sentFilesPromptOpen;
         private int _sentFilesWaiting;
 
         private async System.Threading.Tasks.Task CheckSentFilesAsync()
@@ -301,14 +302,23 @@ namespace KioskApp.Views
                 var files = await App.ApiClient.GetSentFilesAsync(userId);
                 _sentFilesWaiting = files.Count(f => f.PrintedAt == null);
                 SentFilesBadge.Visibility = _sentFilesWaiting > 0 ? Visibility.Visible : Visibility.Collapsed;
-                var sessionKey = $"{userId}|{App.Session.LoginTime:O}";
-                if (_sentFilesWaiting > 0 && _sentFilesNotifiedSession != sessionKey)
+                var fresh = files.Where(f => f.PrintedAt == null && !f.Notified).ToList();
+                if (fresh.Count > 0 && !_sentFilesPromptOpen)
                 {
-                    _sentFilesNotifiedSession = sessionKey;
-                    var open = KioskMessageDialog.ShowChoice(this, KioskMessageKind.Info, "נשלחו אליך קבצים להדפסה",
-                        _sentFilesWaiting == 1 ? "הגבאי שלח לך קובץ להדפסה." : $"הגבאי שלח לך {_sentFilesWaiting} קבצים להדפסה.",
-                        "לצפייה", "אחר כך");
-                    if (open) new PrintAreaWindow(openSent: true) { Owner = this }.ShowDialog();
+                    _sentFilesPromptOpen = true;
+                    try
+                    {
+                        // מסמנים בשרת שההודעה הוצגה - כך היא לא תיפתח שוב בכניסות הבאות
+                        _ = App.ApiClient.MarkSentFilesNotifiedAsync(userId, fresh.Select(f => f.Id)).ContinueWith(_ => { });
+                        var open = KioskMessageDialog.ShowChoice(this, KioskMessageKind.Info, "נשלחו אליך קבצים להדפסה",
+                            fresh.Count == 1 ? "הגבאי שלח לך קובץ להדפסה." : $"הגבאי שלח לך {fresh.Count} קבצים להדפסה.",
+                            "לצפייה", "אחר כך");
+                        if (open) new PrintAreaWindow(openSent: true) { Owner = this }.ShowDialog();
+                    }
+                    finally
+                    {
+                        _sentFilesPromptOpen = false;
+                    }
                 }
             }
             catch (Exception ex)

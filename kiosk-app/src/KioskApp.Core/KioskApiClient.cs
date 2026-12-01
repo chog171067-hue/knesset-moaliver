@@ -320,6 +320,13 @@ namespace KioskApp.Core
             if (!response.Success) throw new KioskApiException(response.Error ?? "ההדפסה בחינם נכשלה", statusCode);
         }
 
+        /// <summary>ההודעה "נשלח אליך" הוצגה על הקבצים האלה - לא תוצג שוב</summary>
+        public async Task MarkSentFilesNotifiedAsync(string userId, IEnumerable<string> ids, CancellationToken ct = default)
+        {
+            await PostRawAsync<ApiEnvelope>(
+                "/.netlify/functions/library-station-sent-files", new { action = "notified", userId, ids }, ct);
+        }
+
         public async Task MarkSentFilePrintedAsync(string userId, string id, CancellationToken ct = default)
         {
             await PostRawAsync<ApiEnvelope>(

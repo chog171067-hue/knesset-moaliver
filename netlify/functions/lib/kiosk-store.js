@@ -1692,7 +1692,8 @@ async function listSentFilesForUser(event, userId) {
         id: f.id, fileName: f.fileName, size: f.size, message: f.message,
         createdAt: f.createdAt, expiresAt: f.expiresAt,
         free: f.free && !me.freeUsed, // חינם - פעם אחת
-        printedAt: me.printedAt
+        printedAt: me.printedAt,
+        notified: !!me.notifiedAt     // ההודעה "נשלח אליך" כבר הוצגה בעמדה (מוצגת פעם אחת בלבד)
       };
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -1730,6 +1731,21 @@ async function useFreeSentFilePrint(event, { userId, id, pages }) {
   return { transaction };
 }
 
+// ההודעה "נשלחו אליך קבצים" הוצגה למשתמש - לא מציגים אותה שוב על הקבצים האלה
+async function markSentFilesNotified(event, { userId, ids }) {
+  const wanted = new Set((Array.isArray(ids) ? ids : []).map(String));
+  if (wanted.size === 0) return;
+  const store = getKioskStore(event);
+  await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    for (const f of list) {
+      if (!wanted.has(f.id)) continue;
+      const me = f.recipients.find(r => r.userId === userId);
+      if (me && !me.notifiedAt) me.notifiedAt = new Date().toISOString();
+    }
+    return null;
+  });
+}
+
 // הדפסה בתשלום של קובץ שנשלח - רק סימון "הודפס" (החיוב עצמו כמו כל הדפסה)
 async function markSentFilePrinted(event, { userId, id }) {
   const store = getKioskStore(event);
@@ -1748,6 +1764,7 @@ module.exports = {
   getSentFileContent,
   useFreeSentFilePrint,
   markSentFilePrinted,
+  markSentFilesNotified,
   KEVA_CHARGE_MAX_PER_CHARGE,
   KEVA_CHARGE_MAX_PER_DAY,
   setKevaChargeConsent,
