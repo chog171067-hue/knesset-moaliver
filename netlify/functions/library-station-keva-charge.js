@@ -232,7 +232,8 @@ exports.handler = async function (event) {
     if (!user || user.isActive === false) throw new Error('משתמש לא נמצא');
     const newClient = Number(body.v) >= 2;
     const config = await getConfig(event);
-    if (!newClient && config.kevaChargeStrict) throw new Error(OLD_KIOSK_MESSAGE);
+    // שמירת ההסכמה לא מחייבת כלום - מותרת גם לעמדה ישנה (העמדה שולחת אותה בלי מספר גרסה)
+    if (!newClient && config.kevaChargeStrict && action !== 'consent') throw new Error(OLD_KIOSK_MESSAGE);
 
     if (action === 'check') {
       let keva = null;

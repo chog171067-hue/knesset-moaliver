@@ -267,7 +267,7 @@ namespace KioskApp.Core
         public async Task SaveKevaChargeConsentAsync(string userId, CancellationToken ct = default)
         {
             var (statusCode, response) = await PostRawAsync<ApiEnvelope>(
-                "/.netlify/functions/library-station-keva-charge", new { action = "consent", userId }, ct);
+                "/.netlify/functions/library-station-keva-charge", new { action = "consent", userId, v = KevaProtocolVersion }, ct);
             if (!response.Success) throw new KioskApiException(response.Error ?? "שמירת האישור נכשלה", statusCode);
         }
 
