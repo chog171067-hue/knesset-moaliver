@@ -74,7 +74,7 @@
                 <Button x:Name="KevaPayButton" Style="{StaticResource KioskSecondaryButton}"
                         MinHeight="52" FontSize="17" Margin="0,10,0,0" Click="OnKevaPayClick" Visibility="Collapsed">
                     <StackPanel Margin="0,6">
-                        <TextBlock x:Name="KevaPayTitle" Text="חיוב מכרטיס הוראת הקבע" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="KevaPayTitle" Text="חיוב מכרטיס הו&quot;ק החודשית לביהכנ&quot;ס" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <TextBlock x:Name="KevaPaySubtitle" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource KioskAccentBrush}"
                                    HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>

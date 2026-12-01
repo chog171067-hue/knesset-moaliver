@@ -58,7 +58,7 @@ namespace KioskApp.Views
                 Margin = new Thickness(0, 0, 0, 18)
             });
 
-            panel.Children.Add(Label("4 הספרות האחרונות של כרטיס האשראי"));
+            panel.Children.Add(Label("הזן את 4 הספרות האחרונות של האשראי ממנו מתבצע החיוב החודשי לביהכנ\"ס"));
             _last4 = new TextBox
             {
                 Style = Res<Style>("KioskTextBox"),
@@ -157,6 +157,7 @@ namespace KioskApp.Views
         private static TextBlock Label(string text) => new()
         {
             Text = text,
+            TextWrapping = TextWrapping.Wrap,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 5)

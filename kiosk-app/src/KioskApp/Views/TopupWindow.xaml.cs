@@ -406,7 +406,7 @@ namespace KioskApp.Views
                 if (!IsLoaded) return;
                 _keva = info;
                 // 4 הספרות לא מוצגות - המשתמש מקליד אותן באישור החיוב (השרת בודק)
-                KevaPayTitle.Text = "חיוב מכרטיס הוראת הקבע";
+                KevaPayTitle.Text = "חיוב מכרטיס הו\"ק החודשית לביהכנ\"ס";
                 KevaPaySubtitle.Text = _signup != null
                     ? $"חיוב בודד של {info.Amount:0.##} ₪, בלי להקליד כרטיס"
                     : $"חיוב בודד, בלי להקליד כרטיס. עד {info.MaxPerCharge:0.##} ₪ בכל פעם, עד {info.MaxPerDay:0.##} ₪ ביום";
