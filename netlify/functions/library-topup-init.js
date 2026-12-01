@@ -4,14 +4,8 @@
 // הלקוח). התשובה מכילה רק את שניהם - העמדה מזינה את מזהה העסקה לאייפרם
 // בהודעת FinishTransaction (ראו "אייפרם: הקמת עסקה בצד שרת" בתיעוד).
 const { requireStation } = require('./lib/station-auth');
-const { createPendingTopup, getUserById } = require('./lib/kiosk-store');
-const { createServerTransaction } = require('./lib/library-nedarim');
-
-function buildCallbackUrl(event) {
-  if (process.env.LIBRARY_NEDARIM_CALLBACK_URL) return process.env.LIBRARY_NEDARIM_CALLBACK_URL;
-  const host = (event.headers && event.headers.host) || '';
-  return `https://${host}/.netlify/functions/library-nedarim-callback`;
-}
+const { createPendingTopup, getUserById, attachNedarimCreateId } = require('./lib/kiosk-store');
+const { createServerTransaction, buildCallbackUrl } = require('./lib/library-nedarim');
 
 exports.handler = async function (event) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
@@ -61,6 +55,8 @@ exports.handler = async function (event) {
       tz: user.username,
       phone: user.phone
     });
+    // המזהה נשמר כדי שה-CallBack יאושר רק על העסקה הזו בדיוק
+    await attachNedarimCreateId(event, pending.token, transactionId);
 
     return { statusCode: 200, headers, body: JSON.stringify({ success: true, token: pending.token, transactionId }) };
   } catch (error) {

@@ -365,6 +365,8 @@ namespace KioskApp.Views
             if (!go) return;
             _guardTimer?.Stop(); // בזמן ההתנתקות מ-Windows - לא "מחזירים" חלונות של תוכנות שנסגרות
             await App.ChargeUsedMinutesAsync(); // הדקות שעוד לא חויבו
+            // הדפסות שעצורות בתור (אזור ההדפסות) - נמחקות, שלא יודפסו בחינם אחרי היציאה
+            try { PrintArea.Clear(); } catch (Exception ex) { App.LogError("יציאה למחשב: ניקוי אזור ההדפסות", ex); }
             var error = App.SignOutToWindowsSignIn();
             if (error != null)
             {

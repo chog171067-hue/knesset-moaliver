@@ -27,7 +27,7 @@ namespace KioskApp.Views
         public event Action<bool>? Finished;
         private bool _done;
 
-        public IdleWarningDialog(int seconds)
+        public IdleWarningDialog(int seconds, bool editorHasText = false)
         {
             _total = TimeSpan.FromSeconds(Math.Max(5, seconds));
             _deadline = DateTime.Now + _total;
@@ -63,6 +63,21 @@ namespace KioskApp.Views
                 Margin = new Thickness(0, 0, 0, 24)
             };
             panel.Children.Add(_message);
+            if (editorHasText)
+            {
+                // הטקסט בעורך נמחק בניתוק - אזהרה בולטת, כדי שמי שעוצר לחשוב לא יאבד אותו
+                _message.Margin = new Thickness(0, 0, 0, 10);
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "שימו לב: בניתוק, הטקסט שבעורך יימחק.\nכדי לשמור אותו - \"הישאר\", ואז \"שמירה להתקן USB\".",
+                    FontSize = 17,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Res<Brush>("KioskDangerBrush"),
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 24)
+                });
+            }
 
             var stay = new Button
             {

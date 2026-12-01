@@ -240,11 +240,11 @@ namespace KioskApp.Core
         /// בכשל תקשורת מחזיר "לא זכאי" (הכפתור פשוט לא יוצג).
         /// </summary>
         public Task<KevaChargeInfo> CheckKevaChargeAsync(string userId, CancellationToken ct = default) =>
-            CheckKevaChargeCoreAsync(new { action = "check", userId }, ct);
+            CheckKevaChargeCoreAsync(new { action = "check", userId, v = KevaProtocolVersion }, ct);
 
         /// <summary>פתיחת חשבון: הוראת הקבע נמצאת לפי הת"ז והטלפון שהוקלדו. Amount = סכום הפתיחה</summary>
         public Task<KevaChargeInfo> CheckKevaChargeForSignupAsync(SignupDetails signup, CancellationToken ct = default) =>
-            CheckKevaChargeCoreAsync(new { action = "check", signup = ToPayload(signup) }, ct);
+            CheckKevaChargeCoreAsync(new { action = "check", signup = ToPayload(signup), v = KevaProtocolVersion }, ct);
 
         private async Task<KevaChargeInfo> CheckKevaChargeCoreAsync(object payload, CancellationToken ct)
         {
@@ -252,7 +252,7 @@ namespace KioskApp.Core
                 "/.netlify/functions/library-station-keva-charge", payload, ct);
             return new KevaChargeInfo
             {
-                Eligible = response.Success && response.Eligible && !string.IsNullOrEmpty(response.Last4),
+                Eligible = response.Success && response.Eligible,
                 Last4 = response.Last4 ?? "",
                 Consented = response.Consented,
                 MaxPerCharge = response.MaxPerCharge,
@@ -271,22 +271,30 @@ namespace KioskApp.Core
             if (!response.Success) throw new KioskApiException(response.Error ?? "שמירת האישור נכשלה", statusCode);
         }
 
+        /// <summary>
+        /// גרסה 2: השרת לא שולח את 4 הספרות של הכרטיס; בחיוב המשתמש מקליד אותן (ובחשבון קיים -
+        /// גם את סיסמת הקיוסק)
+        /// </summary>
+        private const int KevaProtocolVersion = 2;
+
         /// <summary>חיוב בודד מכרטיס הוראת הקבע. לא זורק על סירוב - התוצאה מתארת אותו</summary>
-        public Task<KevaChargeResult> ChargeKevaAsync(string userId, decimal amount, CancellationToken ct = default) =>
-            ChargeKevaCoreAsync(new { action = "charge", userId, amount }, ct);
+        public Task<KevaChargeResult> ChargeKevaAsync(string userId, decimal amount, string last4, string password, CancellationToken ct = default) =>
+            ChargeKevaCoreAsync(new { action = "charge", userId, amount, last4, password, v = KevaProtocolVersion }, ct);
 
         /// <summary>פתיחת חשבון בחיוב סכום הפתיחה מכרטיס הוראת הקבע - החשבון נוצר בשרת אם החיוב הצליח</summary>
-        public Task<KevaChargeResult> ChargeKevaForSignupAsync(SignupDetails signup, CancellationToken ct = default) =>
-            ChargeKevaCoreAsync(new { action = "charge", signup = ToPayload(signup) }, ct);
+        public Task<KevaChargeResult> ChargeKevaForSignupAsync(SignupDetails signup, string last4, CancellationToken ct = default) =>
+            ChargeKevaCoreAsync(new { action = "charge", signup = ToPayload(signup), last4, v = KevaProtocolVersion }, ct);
 
         private async Task<KevaChargeResult> ChargeKevaCoreAsync(object payload, CancellationToken ct)
         {
-            var (_, response) = await PostRawAsync<KevaChargeResponse>(
+            var (statusCode, response) = await PostRawAsync<KevaChargeResponse>(
                 "/.netlify/functions/library-station-keva-charge", payload, ct);
+            // תקלת שרת (5xx) או תשובה שאינה JSON - לא ידוע אם הכרטיס חויב
+            var unknown = statusCode >= 500 || response.Unparsed;
             return new KevaChargeResult
             {
-                Success = response.Success,
-                Uncertain = response.Uncertain,
+                Success = response.Success && !unknown,
+                Uncertain = response.Uncertain || unknown,
                 Error = response.Error,
                 Amount = response.Amount,
                 Balance = response.Balance
@@ -512,7 +520,7 @@ namespace KioskApp.Core
             }
             catch (JsonException)
             {
-                body = new T { Success = false, Error = $"תשובה לא תקינה מהשרת (קוד {(int)httpResponse.StatusCode})" };
+                body = new T { Success = false, Unparsed = true, Error = $"תשובה לא תקינה מהשרת (קוד {(int)httpResponse.StatusCode})" };
             }
             return ((int)httpResponse.StatusCode, body);
         }
@@ -528,6 +536,9 @@ namespace KioskApp.Core
         {
             public bool Success { get; set; }
             public string? Error { get; set; }
+            /// <summary>התשובה לא הייתה JSON (נקבע כאן, לא מגיע מהשרת)</summary>
+            [System.Text.Json.Serialization.JsonIgnore]
+            public bool Unparsed { get; set; }
         }
 
         private class LoginResponse : ApiEnvelope
@@ -629,6 +640,7 @@ namespace KioskApp.Core
         private class KevaChargeCheckResponse : ApiEnvelope
         {
             public bool Eligible { get; set; }
+            public bool CardDigitsRequired { get; set; }
             public string? Last4 { get; set; }
             public bool Consented { get; set; }
             public decimal MaxPerCharge { get; set; }

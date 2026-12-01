@@ -539,6 +539,7 @@
                     <button class="sub-nav-btn" data-subtab="lib-sub-settings" onclick="switchLibrarySubTab('lib-sub-settings')">הגדרות</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-resets" onclick="switchLibrarySubTab('lib-sub-resets')">שחזור סיסמה בטלפון</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-waiting" onclick="switchLibrarySubTab('lib-sub-waiting')">תשלומים ממתינים</button>
+                    <button class="sub-nav-btn" data-subtab="lib-sub-orphans" onclick="switchLibrarySubTab('lib-sub-orphans')">תשלומים לטיפול ידני <span id="libOrphansBadge" class="unread-dot" style="display:none;"></span></button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-sendfiles" onclick="switchLibrarySubTab('lib-sub-sendfiles')">שליחת קבצים להדפסה</button>
                 </div>
 
@@ -590,6 +591,11 @@
                         <div class="field"><label>שניות התראה לפני הניתוק</label><input type="number" step="1" min="5" max="300" id="libIdleWarningSeconds"></div>
                     </div>
                     <p class="panel-desc">כשאין שימוש במקלדת ובעכבר בזמן שנקבע, מופיעה בעמדה התראה עם כפתור "הישאר". אם לא לוחצים עליו עד סוף השניות - החשבון מתנתק.</p>
+                    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-weight:600;">
+                        <input type="checkbox" id="libKevaChargeStrict">
+                        חיוב מכרטיס הוראת קבע: לדרוש 4 ספרות הכרטיס וסיסמת הקיוסק
+                    </label>
+                    <p class="panel-desc">לסמן <b>רק אחרי שתוכנת העמדה עודכנה</b>. עמדה שלא עודכנה לא תוכל לחייב מכרטיס הוראת קבע כשהאפשרות מסומנת.</p>
                     <p class="panel-desc" style="margin-top:14px;">חבר קהילה (תגית בעמדה וזכאות להנחות) נקבע לפי קובץ התורמים. מי שלא ברשימה רואה כפתור "להצטרפות ל'חבר קהילה'" שפותח את דף נדרים פלוס שלמטה. אם הוא מקים שם הוראת קבע חדשה שעומדת בתנאים - הוא נחשב חבר קהילה מיד, עד העלאת הקובץ הבא (ואז הקובץ קובע). כשהקישור ריק, הכפתור לא מוצג.</p>
                     <div class="form-grid">
                         <div class="field"><label>קישור לדף ההצטרפות בנדרים פלוס</label><input type="url" id="libCommunityJoinUrl" placeholder="https://nedar.im/..." dir="ltr"></div>
@@ -667,6 +673,20 @@
                         <table class="history-table">
                             <thead><tr><th>תאריך</th><th>מצב</th><th>סכום</th><th>שם</th><th>ת"ז</th><th>טלפון</th><th>פרטים</th><th>שיוך לחשבון</th></tr></thead>
                             <tbody id="libWaitingTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="sub-panel" id="lib-sub-orphans">
+                    <h3 style="font-size:15px; color:#1a365d; margin-top:0;">תשלומים לטיפול ידני</h3>
+                    <p class="panel-desc">הודעות תשלום מנדרים פלוס שלא נטענו ליתרה אוטומטית: הודעה שלא תאמה לעסקה שהעמדה פתחה, או חיוב שבוצע והטעינה שלו נכשלה (בעמדה הופיע "תקלה בחיוב היתרה"). מה עושים: בודקים בנדרים פלוס לפי מספר העסקה אם היה חיוב בפועל. אם כן, והיתרה לא עודכנה - טוענים ידנית ("משתמשים" ← "הטענה"). בסוף לוחצים "טופל" וכותבים מה נעשה.</p>
+                    <button class="history-btn" onclick="fetchLibraryOrphans()">🔄 רענון</button>
+                    <label style="margin-inline-start:12px;"><input type="checkbox" id="libOrphansShowHandled" onchange="fetchLibraryOrphans()"> להציג גם רשומות שטופלו</label>
+                    <div id="libOrphansLoading" class="loading" style="display:none;">טוען נתונים...</div>
+                    <div id="libOrphansError" class="form-error"></div>
+                    <div id="libOrphansTableWrap" class="table-scroll" style="display:none;">
+                        <table class="history-table">
+                            <thead><tr><th>תאריך</th><th>סיבה</th><th>סכום</th><th>שם</th><th>ת"ז</th><th>טלפון</th><th>עסקה בנדרים / אישור</th><th>טיפול</th></tr></thead>
+                            <tbody id="libOrphansTableBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -966,7 +986,7 @@
         if (tabId === 'tab-email-requests' && !emailReqLoaded) fetchEmailRequests();
         if (tabId === 'tab-eligible' && !eligibleLoaded) { fetchEligibleList(); fetchCommunity(); }
         if (tabId === 'tab-visits' && !visitsLoaded) fetchVisitStats();
-        if (tabId === 'tab-library' && !libraryUsersLoaded) { libraryUsersLoaded = true; fetchLibraryUsers(); fetchLegacyBalances(); }
+        if (tabId === 'tab-library' && !libraryUsersLoaded) { libraryUsersLoaded = true; fetchLibraryUsers(); fetchLegacyBalances(); fetchLibraryOrphans(); }
         if (tabId === 'tab-donation' && !donationLoaded) { donationLoaded = true; fetchDonationProfiles(); }
         if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); }
         if (tabId === 'tab-prayers' && !prayersLoaded) { prayersLoaded = true; fetchPrayerConfig(); }
@@ -1039,26 +1059,25 @@
             const created = u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : '-';
             tbody.innerHTML += `
                 <tr>
-                    <td>${u.fullName || '-'}</td>
-                    <td>${u.email || '-'}</td>
-                    <td>${u.verifiedTz || '-'}</td>
-                    <td>${u.memberCard.phone || u.verifiedPhone || '-'}</td>
-                    <td>${u.memberCard.city || '-'}</td>
-                    <td>${u.memberCard.shevet || '-'}</td>
-                    <td>${u.provider}</td>
+                    <td>${escapeHtml(u.fullName) || '-'}</td>
+                    <td>${escapeHtml(u.email) || '-'}</td>
+                    <td>${escapeHtml(u.verifiedTz) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.phone || u.verifiedPhone) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.city) || '-'}</td>
+                    <td>${escapeHtml(u.memberCard.shevet) || '-'}</td>
+                    <td>${escapeHtml(u.provider)}</td>
                     <td>${created}</td>
                     <td>${u.confirmedAt ? '<span class="badge-success">כן</span>' : '<span class="badge-danger">לא</span>'}</td>
-                    <td><button class="view-card-btn" onclick="showMemberCard('${u.id}')">🪪 כרטיס מלא</button></td>
+                    <td><button class="view-card-btn" onclick="showMemberCard('${escapeHtml(u.id)}')">🪪 כרטיס מלא</button></td>
                 </tr>
             `;
         });
     }
 
     // --- מודאל כרטיס חבר קהילה מלא (לצפייה בלבד) ---
+    // בריחה מלאה (כולל מירכאות וגרש) - בטוח גם בתוך תכונות כמו value="..." ו-onclick='...'
     function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.innerText = str == null ? '' : String(str);
-        return div.innerHTML;
+        return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     function showMemberCard(userId) {
@@ -1137,8 +1156,8 @@
                     tbody.innerHTML += `
                         <tr>
                             <td>${dt}</td>
-                            <td>${r.email || '-'}</td>
-                            <td>${(r.pageLabels || []).join(', ') || '-'}</td>
+                            <td>${escapeHtml(r.email) || '-'}</td>
+                            <td>${escapeHtml((r.pageLabels || []).join(', ')) || '-'}</td>
                             <td>${r.success ? '<span class="badge-success">נשלח</span>' : '<span class="badge-danger">נכשל</span>'}</td>
                         </tr>
                     `;
@@ -1600,7 +1619,7 @@
             const anyUnread = gabaiThreads.some(t => t.unreadByAdmin);
             document.getElementById('gabaiAdminUnreadDot').style.display = anyUnread ? 'inline-block' : 'none';
         } catch (err) {
-            listDiv.innerHTML = `<div class="chat-empty" style="color:#c53030; padding:14px;">${err.message}</div>`;
+            listDiv.innerHTML = `<div class="chat-empty" style="color:#c53030; padding:14px;">${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -1617,7 +1636,7 @@
             const dot = t.unreadByAdmin ? '<span class="unread-dot"></span>' : '';
             const fromPrefix = t.lastMessageFrom === 'admin' ? 'את/ה: ' : '';
             return `
-                <div class="gabai-thread-item${activeCls}" onclick="openGabaiThread('${t.userId}')">
+                <div class="gabai-thread-item${activeCls}" onclick="openGabaiThread('${escapeHtml(t.userId)}')">
                     <div class="gt-top"><span class="gt-name">${dot}${escapeHtml(t.userName || t.userEmail)}</span><span class="gt-time">${time}</span></div>
                     <div class="gt-preview">${fromPrefix}${escapeHtml(t.lastMessagePreview || '')}</div>
                 </div>
@@ -1645,7 +1664,7 @@
             const anyUnread = gabaiThreads.some(t => t.unreadByAdmin);
             document.getElementById('gabaiAdminUnreadDot').style.display = anyUnread ? 'inline-block' : 'none';
         } catch (err) {
-            document.getElementById('gabaiConvMessages').innerHTML = `<div class="chat-empty" style="color:#c53030;">${err.message}</div>`;
+            document.getElementById('gabaiConvMessages').innerHTML = `<div class="chat-empty" style="color:#c53030;">${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -1752,7 +1771,7 @@
             const hasThread = gabaiThreads.some(t => t.userId === u.id);
             const badge = hasThread ? '<span style="font-size:11px; color:#2b6cb0;">(יש שיחה קיימת)</span>' : '';
             return `
-                <div class="gabai-thread-item" onclick="selectNewGabaiUser('${u.id}')">
+                <div class="gabai-thread-item" onclick="selectNewGabaiUser('${escapeHtml(u.id)}')">
                     <div class="gt-top"><span class="gt-name">${escapeHtml(u.fullName || u.email)}</span>${badge}</div>
                     <div class="gt-preview">${escapeHtml(u.email)}${u.verifiedTz ? ' · ת.ז ' + escapeHtml(u.verifiedTz) : ''}</div>
                 </div>
@@ -1830,9 +1849,62 @@
         if (subId === 'lib-sub-settings' && !libraryConfigLoaded) fetchLibraryConfig();
         if (subId === 'lib-sub-resets') fetchLibraryPasswordResets();
         if (subId === 'lib-sub-waiting') fetchLibraryWaitingCredits();
+        if (subId === 'lib-sub-orphans') fetchLibraryOrphans();
         if (subId === 'lib-sub-sendfiles') {
             if (libraryUsersData.length === 0) fetchLibraryUsers().then(renderLibrarySendRecipients); else renderLibrarySendRecipients();
             fetchLibrarySentFiles();
+        }
+    }
+
+    async function fetchLibraryOrphans() {
+        const loadingDiv = document.getElementById('libOrphansLoading');
+        const errorDiv = document.getElementById('libOrphansError');
+        const tableWrap = document.getElementById('libOrphansTableWrap');
+        loadingDiv.style.display = 'block';
+        errorDiv.style.display = 'none';
+        tableWrap.style.display = 'none';
+        try {
+            const result = await authedFetch('/.netlify/functions/library-admin-orphan-topups', { method: 'GET' });
+            const all = result.orphans || [];
+            const open = all.filter(o => !o.handled);
+            document.getElementById('libOrphansBadge').style.display = open.length ? 'inline-block' : 'none';
+            const showHandled = document.getElementById('libOrphansShowHandled').checked;
+            const list = showHandled ? all : open;
+            const tbody = document.getElementById('libOrphansTableBody');
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="color:#718096;">${showHandled ? 'אין רשומות.' : 'אין תשלומים שממתינים לטיפול.'}</td></tr>`;
+            } else {
+                tbody.innerHTML = list.map(o => {
+                    const time = o.receivedAt ? new Date(o.receivedAt).toLocaleString('he-IL') : '-';
+                    const amount = o.amount != null && o.amount !== '' ? '₪' + Number(o.amount).toFixed(2) : '-';
+                    const tx = [o.nedarimTransactionId, o.confirmation ? 'אישור ' + o.confirmation : ''].filter(Boolean).join(' · ') || '-';
+                    const handled = o.handled
+                        ? `<span class="badge-success">טופל</span><br><small>${escapeHtml(new Date(o.handled.at).toLocaleDateString('he-IL'))} ${escapeHtml(o.handled.note || '')}</small>`
+                        : `<button class="history-btn" style="padding:4px 10px;" onclick="markLibraryOrphanHandled('${escapeHtml(o.id)}')">טופל</button>`;
+                    return `<tr><td>${escapeHtml(time)}</td><td>${escapeHtml(o.reason || '-')}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(o.clientName || '-')}</td><td>${escapeHtml(o.zeout || '-')}</td><td>${escapeHtml(o.phone || '-')}</td><td dir="ltr">${escapeHtml(tx)}</td><td>${handled}</td></tr>`;
+                }).join('');
+            }
+            tableWrap.style.display = 'block';
+        } catch (err) {
+            errorDiv.innerText = err.message;
+            errorDiv.style.display = 'block';
+        } finally {
+            loadingDiv.style.display = 'none';
+        }
+    }
+
+    async function markLibraryOrphanHandled(id) {
+        const note = prompt('מה נעשה? (למשל: נטען ידנית 20 ש"ח / לא היה חיוב בנדרים)');
+        if (note === null) return;
+        try {
+            await authedFetch('/.netlify/functions/library-admin-orphan-topups', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, note })
+            });
+            fetchLibraryOrphans();
+        } catch (err) {
+            alert('הסימון נכשל: ' + err.message);
         }
     }
 
@@ -2423,7 +2495,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             html += '</tbody></table></div>';
             document.getElementById('libraryActionBody').innerHTML = html;
         } catch (err) {
-            document.getElementById('libraryActionBody').innerHTML = `<div style="color:#c53030;">${err.message}</div>`;
+            document.getElementById('libraryActionBody').innerHTML = `<div style="color:#c53030;">${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -2465,6 +2537,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             document.getElementById('libUsagePricePerMinute').value = result.config.usagePricePerMinute != null ? result.config.usagePricePerMinute : 0.2;
             document.getElementById('libIdleLogoutMinutes').value = result.config.idleLogoutMinutes != null ? result.config.idleLogoutMinutes : 2;
             document.getElementById('libIdleWarningSeconds').value = result.config.idleWarningSeconds != null ? result.config.idleWarningSeconds : 30;
+            document.getElementById('libKevaChargeStrict').checked = !!result.config.kevaChargeStrict;
             document.getElementById('libCommunityJoinUrl').value = result.config.communityJoinUrl || '';
             document.getElementById('libMemberKevaGroupe').value = result.config.memberKevaGroupe || '';
             document.getElementById('libMemberKevaMinAmount').value = result.config.memberKevaMinAmount != null ? result.config.memberKevaMinAmount : 100;
@@ -2515,6 +2588,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
                     usagePricePerMinute: Number(document.getElementById('libUsagePricePerMinute').value),
                     idleLogoutMinutes: Number(document.getElementById('libIdleLogoutMinutes').value),
                     idleWarningSeconds: Number(document.getElementById('libIdleWarningSeconds').value),
+                    kevaChargeStrict: document.getElementById('libKevaChargeStrict').checked,
                     communityJoinUrl: document.getElementById('libCommunityJoinUrl').value.trim(),
                     memberKevaGroupe: document.getElementById('libMemberKevaGroupe').value.trim(),
                     memberKevaMinAmount: Number(document.getElementById('libMemberKevaMinAmount').value),

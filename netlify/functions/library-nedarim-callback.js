@@ -1,9 +1,64 @@
-// CallBack שרתי-לשרתי מנדרים פלוס בסיום עסקת הטענת כסף בקיוסק - זהו מקור
-// האמת היחיד לכך שהתשלום אכן בוצע (ראו lib/kiosk-store.js לזרימה המלאה).
-// אין כאן הרשאת station/admin רגילה - האימות היחיד האפשרי מול נדרים פלוס
-// הוא כתובת ה-IP השולחת (ראו lib/nedarim-security.js).
+// CallBack שרתי-לשרתי מנדרים פלוס בסיום עסקת הטענת כסף בקיוסק (אייפרם, עסקה שהוקמה בשרת) -
+// זהו מקור האמת היחיד לכך שהתשלום אכן בוצע (ראו lib/kiosk-store.js לזרימה המלאה).
+//
+// לפי תיעוד נדרים פלוס ("אימות תשלום ואבטחה"), זיכוי רק כשהכול תואם:
+// 1. ההודעה הגיעה מכתובת IP של נדרים פלוס, ואם יש בה חתימת HMAC - החתימה תקינה.
+// 2. Status = OK. ה-CallBack נשלח על כל ניסיון, גם שנכשל ("OK = חיוב, כל דבר אחר = לא חויב").
+// 3. האסימון (Param1) מוכר, ושייך לתשלום באייפרם.
+// 4. TransactionId = מזהה העסקה שהשרת שלנו הקים לאותו אסימון (CreateTransaction).
+// 5. הסכום תואם לסכום שהתבקש, במוסד שלנו, בשקלים.
+// אי-התאמה - בלי זיכוי, ונשמר לטיפול ידני (orphan-topups.json).
 const { isFromNedarim } = require('./lib/nedarim-security');
-const { confirmPendingTopup, recordOrphanTopup } = require('./lib/kiosk-store');
+const { rawBodyOf, hasSignatureHeaders, verifySignature } = require('./lib/nedarim-signature');
+const { confirmPendingTopup, getPendingTopupEntry, recordOrphanTopup } = require('./lib/kiosk-store');
+
+// ליומן הפונקציה - רק שדות לזיהוי העסקה, בלי פרטים אישיים של המשלם
+function summary(data) {
+  const pick = ['Status', 'Message', 'ErrorCode', 'BackMessage', 'Param1', 'TransactionId', 'ID', 'Amount', 'Currency', 'MosadNumber', 'MasofId'];
+  const out = {};
+  for (const k of pick) if (data[k] !== undefined && data[k] !== '') out[k] = data[k];
+  out.hasConfirmation = !!String(data.Confirmation || '').trim();
+  return JSON.stringify(out);
+}
+
+function sameAmount(a, b) {
+  const x = Number(a), y = Number(b);
+  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) < 0.005;
+}
+
+// מחזיר סיבת דחייה, או null כשהכול תואם
+function mismatchReason(data, entry) {
+  if (!entry) return 'אסימון תשלום לא מוכר';
+  if ((entry.channel || 'iframe') !== 'iframe') return 'האסימון אינו של תשלום באייפרם';
+  if (!entry.nedarimCreateId) return 'לתשלום הממתין לא נשמר מזהה עסקה בנדרים - לא ניתן לאמת';
+  if (String(data.TransactionId || '').trim() !== String(entry.nedarimCreateId)) return 'מזהה העסקה אינו תואם לעסקה שהוקמה';
+  if (!sameAmount(data.Amount, entry.amount)) return `הסכום (${data.Amount}) אינו תואם לסכום שהתבקש (${entry.amount})`;
+  const mosad = String(process.env.LIBRARY_NEDARIM_MOSAD || '').trim();
+  const reportedMosad = String(data.MosadNumber || '').trim();
+  if (reportedMosad && mosad && reportedMosad !== mosad) return `מספר המוסד (${reportedMosad}) אינו המוסד שלנו`;
+  const currency = String(data.Currency || '1').trim();
+  if (currency !== '1' && currency.toUpperCase() !== 'ILS') return 'מטבע שאינו שקל';
+  return null;
+}
+
+async function saveOrphan(event, reason, data) {
+  try {
+    await recordOrphanTopup(event, {
+      reason,
+      token: data.Param1 || data.Param2 || null,
+      amount: data.Amount || null,
+      nedarimTransactionId: data.ID || data.TransactionId || null,
+      nedarimCreateId: data.TransactionId || null,
+      confirmation: data.Confirmation || null,
+      clientName: data.ClientName || null,
+      zeout: data.Zeout || null,
+      phone: data.Phone || null,
+      raw: data
+    });
+  } catch (recordError) {
+    console.error('[library-nedarim-callback] גם שמירת התשלום לטיפול ידני נכשלה:', recordError.message);
+  }
+}
 
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') {
@@ -16,48 +71,67 @@ exports.handler = async function (event) {
     return { statusCode: 200, body: 'ignored' };
   }
 
+  const rawBody = rawBodyOf(event);
+  let data;
   try {
-    const data = JSON.parse(event.body || '{}');
-    // רישום מלא של ההודעה (מופיע בלוגים של הפונקציה בנטליפיי) - לבירור מקרים חריגים
-    console.log('[library-nedarim-callback] התקבל:', JSON.stringify(data));
-    const token = data.Param1 || data.Param2;
-    if (!token) {
-      console.error('[library-nedarim-callback] קאלבק ללא Param1/Param2 - לא ניתן לשייך לחשבון');
-      return { statusCode: 200, body: 'ignored: no token' };
+    data = JSON.parse(rawBody || '{}');
+  } catch (e) {
+    console.error('[library-nedarim-callback] גוף לא תקין');
+    return { statusCode: 200, body: 'bad json' };
+  }
+  console.log('[library-nedarim-callback] התקבל:', summary(data));
+
+  // חתימה: אם ההודעה חתומה - החתימה חייבת להיות תקינה. אם לא חתומה - נרשמת אזהרה, וממשיכים
+  // לפי שאר הבדיקות (עוד לא אומת שנדרים חותמים גם את ה-CallBack של עסקה בודדת).
+  const secret = process.env.NEDARIM_WEBHOOK_SECRET;
+  if (hasSignatureHeaders(event)) {
+    const check = secret ? verifySignature(event, rawBody, secret) : { ok: true };
+    if (!check.ok) {
+      console.warn(`[library-nedarim-callback] חתימה לא תקינה: ${check.reason}`);
+      if (String(data.Status || '') === 'OK') await saveOrphan(event, 'CallBack: חתימה לא תקינה - לא זוכה', data);
+      return { statusCode: 200, body: 'ignored: bad signature' };
+    }
+  } else {
+    console.warn('[library-nedarim-callback] אזהרה: ההודעה הגיעה בלי חתימת HMAC');
+  }
+
+  // ניסיון שנכשל (כרטיס שסורב, קאפצ'ה, שדה חסר...) - לא תשלום, ולא לטיפול ידני
+  if (String(data.Status || '') !== 'OK') {
+    return { statusCode: 200, body: 'ignored: not a successful payment' };
+  }
+
+  const token = String(data.Param1 || data.Param2 || '').trim();
+  if (!token) {
+    console.error('[library-nedarim-callback] קאלבק ללא Param1/Param2 - לא ניתן לשייך לחשבון');
+    await saveOrphan(event, 'CallBack: תשלום ללא אסימון - לא זוכה', data);
+    return { statusCode: 200, body: 'ignored: no token' };
+  }
+
+  try {
+    const entry = await getPendingTopupEntry(event, token);
+    const reason = mismatchReason(data, entry);
+    if (reason) {
+      console.warn(`[library-nedarim-callback] לא זוכה: ${reason}`);
+      await saveOrphan(event, 'CallBack: ' + reason + ' - לא זוכה', data);
+      return { statusCode: 200, body: 'ignored: mismatch' };
     }
 
-    await confirmPendingTopup(event, {
+    const result = await confirmPendingTopup(event, {
       token,
-      nedarimAmount: data.Amount,
-      nedarimTransactionId: data.TransactionId,
+      nedarimAmount: entry.amount,
+      // ID = מספר העסקה בהיסטוריה (כפי שמופיע בדוחות נדרים); TransactionId = מזהה ההקמה
+      nedarimTransactionId: data.ID || data.TransactionId,
       confirmation: data.Confirmation,
       lastNum: data.LastNum,
       raw: data
     });
 
-    return { statusCode: 200, body: 'OK' };
+    return { statusCode: 200, body: result.duplicate ? 'duplicate' : 'OK' };
   } catch (error) {
-    // מחזירים 200 גם בכשל (ולא 500) כי נדרים פלוס לא ינסה לשדר שוב בכל מקרה
-    // (ראו תיעוד: "המערכת לא תנסה לשדר יותר מפעם אחת") - כשל אמיתי כאן דורש
-    // בדיקה ידנית של הלוגים, לא ניסיון חוזר אוטומטי מהצד שלהם.
+    // מחזירים 200 גם בכשל (ולא 500) כי נדרים פלוס לא ינסו לשדר שוב בכל מקרה
+    // (תיעוד: "המערכת לא תנסה לשדר יותר מפעם אחת") - תשלום אמיתי שלא זוכה נשמר לטיפול ידני
     console.error('[library-nedarim-callback] שגיאה בעיבוד הקאלבק:', error.message);
-    // תשלום אמיתי שלא זוכה - שומרים את כל הפרטים לטיפול ידני, כדי שלא "ייעלם"
-    try {
-      const data = JSON.parse(event.body || '{}');
-      await recordOrphanTopup(event, {
-        reason: error.message,
-        token: data.Param1 || data.Param2 || null,
-        amount: data.Amount || null,
-        nedarimTransactionId: data.TransactionId || null,
-        confirmation: data.Confirmation || null,
-        clientName: data.ClientName || null,
-        zeout: data.Zeout || null,
-        phone: data.Phone || null,
-        raw: data
-      });
-    } catch (recordError) {
-      console.error('[library-nedarim-callback] גם שמירת התשלום לטיפול ידני נכשלה:', recordError.message);
-    }
+    await saveOrphan(event, error.message, data);
     return { statusCode: 200, body: 'error logged' };
   }
 };

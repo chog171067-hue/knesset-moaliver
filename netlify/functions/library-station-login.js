@@ -29,6 +29,10 @@ exports.handler = async function (event) {
     const genericError = { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'שם משתמש או סיסמה שגויים' }) };
 
     const auth = await authenticateKioskUser(event, { username, password });
+    if (auth.locked) {
+      // החשבון נעול זמנית אחרי ניסיונות שגויים - העמדה מציגה את ההודעה כמו שהיא
+      return { statusCode: 429, headers, body: JSON.stringify({ success: false, locked: true, minutesLeft: auth.minutesLeft, error: auth.message }) };
+    }
     if (!auth.ok) {
       return genericError;
     }

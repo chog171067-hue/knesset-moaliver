@@ -28,6 +28,9 @@ exports.handler = async function (event) {
     if (!existing) throw new Error('משתמש לא נמצא');
 
     const check = await authenticateKioskUser(event, { username: existing.username, password: currentPassword });
+    if (check.locked) {
+      return { statusCode: 429, headers, body: JSON.stringify({ success: false, locked: true, minutesLeft: check.minutesLeft, error: check.message }) };
+    }
     if (!check.ok || check.user.id !== userId) {
       return { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'הסיסמה הנוכחית שגויה' }) };
     }

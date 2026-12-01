@@ -89,6 +89,11 @@ namespace KioskApp.Services
             {
                 // התהליך כבר לא קיים - אין מה לעשות
             }
+            catch (Exception ex)
+            {
+                // למשל תהליך-בן שאין הרשאה לסגור (Win32Exception / AggregateException) - נרשם, והניתוק ממשיך
+                App.LogError("סגירת תהליך נכשלה", ex);
+            }
         }
 
         /// <summary>

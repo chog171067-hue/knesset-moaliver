@@ -7,15 +7,9 @@
 // גוף הבקשה: { tz, displayName, phone, password }
 // תשובה: { success, token, transactionId, amount }
 const { requireStation } = require('./lib/station-auth');
-const { validateSignupDetails, createPendingSignup, getConfig } = require('./lib/kiosk-store');
+const { validateSignupDetails, createPendingSignup, getConfig, attachNedarimCreateId } = require('./lib/kiosk-store');
 const { isTzBlocked } = require('./lib/community');
-const { createServerTransaction } = require('./lib/library-nedarim');
-
-function buildCallbackUrl(event) {
-  if (process.env.LIBRARY_NEDARIM_CALLBACK_URL) return process.env.LIBRARY_NEDARIM_CALLBACK_URL;
-  const host = (event.headers && event.headers.host) || '';
-  return `https://${host}/.netlify/functions/library-nedarim-callback`;
-}
+const { createServerTransaction, buildCallbackUrl } = require('./lib/library-nedarim');
 
 exports.handler = async function (event) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
@@ -45,6 +39,8 @@ exports.handler = async function (event) {
       tz: details.username,
       phone: details.phone
     });
+    // המזהה נשמר כדי שה-CallBack יאושר רק על העסקה הזו בדיוק
+    await attachNedarimCreateId(event, pending.token, transactionId);
 
     return {
       statusCode: 200,

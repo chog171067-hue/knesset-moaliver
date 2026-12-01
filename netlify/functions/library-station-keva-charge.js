@@ -7,10 +7,15 @@
 //   action 'check'   ← { eligible, last4, consented, maxPerCharge, maxPerDay, chargedToday }
 //   action 'consent' ← שמירת ההסכמה החד-פעמית
 //   action 'charge'  ← { success, amount, balance } / { success:false, error, uncertain? }
+//
+// גרסת עמדה חדשה (v: 2): השרת לא מחזיר את 4 הספרות של הכרטיס. בחיוב העמדה שולחת last4 שהמשתמש
+// הקליד, ולחשבון קיים גם password (סיסמת הקיוסק). עמדה ישנה (בלי v) נתמכת רק כל עוד
+// kevaChargeStrict כבוי בהגדרות - מפעילים אותו בדף הניהול אחרי עדכון העמדה.
 const { requireStation } = require('./lib/station-auth');
 const {
   getUserById, normalizeTz, setKevaChargeConsent, setKevaChargeCache, getKevaChargeTodayTotal,
   reserveKevaCharge, completeKevaCharge, failKevaCharge, validateSignupDetails, assertTzAvailable, getConfig,
+  verifyKevaCardDigits, authenticateKioskUser, recordOrphanTopup,
   KEVA_CHARGE_MAX_PER_CHARGE, KEVA_CHARGE_MAX_PER_DAY
 } = require('./lib/kiosk-store');
 const { MOSAD_1, getApiPasswordForMosad } = require('./lib/nedarim');
@@ -18,6 +23,7 @@ const { KIOSK_NEDARIM_GROUPE } = require('./lib/library-nedarim');
 const { isTzBlocked } = require('./lib/community');
 
 const MANAGE_URL = 'https://matara.pro/nedarimplus/Reports/Manage3.aspx';
+const OLD_KIOSK_MESSAGE = 'חיוב מכרטיס הוראת הקבע דורש עדכון של תוכנת העמדה. בינתיים אפשר לשלם בכרטיס אשראי.';
 
 async function fetchWithTimeout(url, options, ms) {
   const controller = new AbortController();
@@ -39,8 +45,26 @@ function tokefValid(tokef) {
   return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
 }
 
-// הוראת הקבע הפעילה של בעל החשבון במוסד הראשי, עם כרטיס בתוקף (או null)
-async function findUserKeva(user, timeoutMs = 7000, diag = {}) {
+// סטטוס הוראה (GetKevaId): 1 = פעילה, 2 = מוקפאת, 3 = נמחקה. null = לא ידוע (תקלה)
+async function kevaStatus(kevaId, timeoutMs) {
+  try {
+    const params = new URLSearchParams({ Action: 'GetKevaId', MosadId: MOSAD_1, ApiPassword: getApiPasswordForMosad(MOSAD_1), KevaId: kevaId });
+    const res = await fetchWithTimeout(`${MANAGE_URL}?${params}`, {}, timeoutMs);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const status = json && json.KevaStatus != null ? String(json.KevaStatus).trim() : '';
+    return status || null;
+  } catch (err) {
+    console.warn('[keva-charge] GetKevaId:', err.message);
+    return null;
+  }
+}
+
+// הוראת הקבע הפעילה של בעל החשבון במוסד הראשי, עם כרטיס בתוקף (או null).
+// checkActive: לוודא מול נדרים שההוראה פעילה (GetKevaNew מחזיר את הרשימה "כמו בממשק", ועלול
+// לכלול הוראות מוקפאות) - רק בבדיקה, לא בחיוב עצמו (מגבלת הזמן של הפונקציה).
+async function findUserKeva(user, timeoutMs = 7000, diag = {}, { checkActive = false } = {}) {
+  const started = Date.now();
   // לפי תעודת זהות בלבד (החלטת הגבאים). ההגנה: תקרה נמוכה לחיוב וליום, והסכמה + אישור בכל חיוב.
   const tz = normalizeTz(user.username);
   if (!tz) { diag.reason = 'שם המשתמש של החשבון אינו מספר תעודת זהות'; return null; }
@@ -62,8 +86,16 @@ async function findUserKeva(user, timeoutMs = 7000, diag = {}) {
   if (withCard.length === 0) { diag.reason = 'בהוראת הקבע אין כרטיס אשראי (אולי הוראה בנקאית)'; return null; }
   const mine = withCard.filter(k => tokefValid(k['12']));
   if (mine.length === 0) { diag.reason = 'תוקף הכרטיס בהוראת הקבע עבר'; return null; }
-  const keva = mine[0];
-  return { kevaId: String(keva.DT_RowId || '').replace(/\D/g, ''), last4: String(keva['11']).trim() };
+  const candidates = mine.map(k => ({ kevaId: String(k.DT_RowId || '').replace(/\D/g, ''), last4: String(k['11']).trim() }));
+  if (!checkActive) return candidates[0];
+  for (const keva of candidates.slice(0, 3)) {
+    const left = timeoutMs - (Date.now() - started);
+    if (left < 1000) return keva; // אין זמן לבדוק - כמו קודם
+    const status = await kevaStatus(keva.kevaId, Math.min(3000, left));
+    if (status === null || status === '1') return keva; // פעילה, או שלא ידוע (נדרים יחליטו בחיוב)
+  }
+  diag.reason = 'הוראת הקבע אינה פעילה (מוקפאת או נמחקה)';
+  return null;
 }
 
 async function chargeKeva({ kevaId, amount, token }, timeoutMs) {
@@ -110,15 +142,33 @@ async function runCharge(event, keva, pending, started) {
     await failKevaCharge(event, pending.token, message).catch(() => {});
     return { success: false, error: message };
   }
-  const done = await completeKevaCharge(event, {
-    token: pending.token,
-    nedarimAmount: result.Amount || pending.amount,
-    nedarimTransactionId: result.TransactionId || result.ID,
-    confirmation: result.Confirmation || 'OK',
-    lastNum: result.LastNum || keva.last4,
-    raw: result
-  });
-  return { success: true, amount: pending.amount, alreadyCredited: !!done.duplicate };
+  // נדרים חייבו. מכאן כל תקלה - נשמרת לטיפול ידני, והעמדה מודיעה "לא ידוע" ולא "לא בוצע"
+  try {
+    const done = await completeKevaCharge(event, {
+      token: pending.token,
+      nedarimAmount: result.Amount || pending.amount,
+      nedarimTransactionId: result.TransactionId || result.ID,
+      confirmation: result.Confirmation || 'OK',
+      lastNum: result.LastNum || keva.last4,
+      raw: result
+    });
+    return { success: true, amount: pending.amount, alreadyCredited: !!done.duplicate };
+  } catch (err) {
+    console.error('[keva-charge] charged but crediting failed:', err.message);
+    await recordOrphanTopup(event, {
+      reason: 'חיוב מהוראת קבע בוצע, אך הטעינה נכשלה: ' + err.message,
+      token: pending.token,
+      amount: result.Amount || pending.amount,
+      nedarimTransactionId: result.TransactionId || result.ID || null,
+      confirmation: result.Confirmation || null,
+      raw: { Status: result.Status, TransactionId: result.TransactionId, ID: result.ID, Amount: result.Amount, LastNum: result.LastNum }
+    }).catch(() => {});
+    return {
+      success: false,
+      uncertain: true,
+      error: 'תקלה בחיוב היתרה. אין לנסות שוב. יש לפנות לגבאים.'
+    };
+  }
 }
 
 async function handleSignup(event, body, reply) {
@@ -130,18 +180,22 @@ async function handleSignup(event, body, reply) {
   const config = await getConfig(event);
   const amount = Number(config.signupAmount);
   const person = { username: details.username, phone: details.phone };
+  const newClient = Number(body.v) >= 2;
+  if (!newClient && config.kevaChargeStrict) throw new Error(OLD_KIOSK_MESSAGE);
 
   if (body.action === 'check') {
     let keva = null;
     const diag = {};
     try {
-      if (amount > 0 && amount <= KEVA_CHARGE_MAX_PER_CHARGE) keva = await findUserKeva(person, 7000, diag);
+      if (amount > 0 && amount <= KEVA_CHARGE_MAX_PER_CHARGE) keva = await findUserKeva(person, 7000, diag, { checkActive: true });
       else diag.reason = `סכום פתיחת החשבון (${amount} ₪) גבוה מהתקרה לחיוב (${KEVA_CHARGE_MAX_PER_CHARGE} ₪)`;
     } catch (err) {
       diag.reason = 'שגיאה בבדיקה: ' + err.message;
       console.error('[keva-charge] signup check:', err.message);
     }
-    return reply(200, { success: true, eligible: !!keva, reason: keva ? null : diag.reason || null, last4: keva ? keva.last4 : null, amount,
+    return reply(200, { success: true, eligible: !!keva, reason: keva ? null : diag.reason || null,
+      // עמדה חדשה: הספרות לא נשלחות - המשתמש מקליד אותן
+      last4: keva && !newClient ? keva.last4 : null, cardDigitsRequired: newClient, amount,
       chargedToday: keva ? await getKevaChargeTodayTotal(event, null, keva.kevaId) : 0,
       maxPerCharge: KEVA_CHARGE_MAX_PER_CHARGE, maxPerDay: KEVA_CHARGE_MAX_PER_DAY });
   }
@@ -150,6 +204,9 @@ async function handleSignup(event, body, reply) {
     const started = Date.now();
     const keva = await findUserKeva(person, 4000);
     if (!keva) throw new Error('לא נמצאה הוראת קבע פעילה עם כרטיס אשראי בתוקף');
+    if (newClient || body.last4 !== undefined) {
+      await verifyKevaCardDigits(event, { tz: details.username, expected: keva.last4, entered: body.last4 });
+    }
     const pending = await reserveKevaCharge(event, { signupDetails: details, amount, kevaId: keva.kevaId });
     return reply(200, await runCharge(event, keva, pending, started));
   }
@@ -173,12 +230,15 @@ exports.handler = async function (event) {
     if (!userId) throw new Error('חסר מזהה משתמש');
     const user = await getUserById(event, userId);
     if (!user || user.isActive === false) throw new Error('משתמש לא נמצא');
+    const newClient = Number(body.v) >= 2;
+    const config = await getConfig(event);
+    if (!newClient && config.kevaChargeStrict) throw new Error(OLD_KIOSK_MESSAGE);
 
     if (action === 'check') {
       let keva = null;
       const diag = {};
       try {
-        keva = await findUserKeva(user, 7000, diag);
+        keva = await findUserKeva(user, 7000, diag, { checkActive: true });
         await setKevaChargeCache(event, userId, keva);
       } catch (err) {
         diag.reason = 'שגיאה בבדיקה: ' + err.message;
@@ -188,7 +248,8 @@ exports.handler = async function (event) {
         success: true,
         eligible: !!keva,
         reason: keva ? null : diag.reason || null,
-        last4: keva ? keva.last4 : null,
+        last4: keva && !newClient ? keva.last4 : null,
+        cardDigitsRequired: newClient,
         consented: !!user.kevaChargeConsentAt,
         maxPerCharge: KEVA_CHARGE_MAX_PER_CHARGE,
         maxPerDay: KEVA_CHARGE_MAX_PER_DAY,
@@ -209,6 +270,16 @@ exports.handler = async function (event) {
       const cacheFresh = cache && cache.kevaId && Date.now() - Date.parse(cache.checkedAt) < 30 * 60 * 1000;
       const keva = cacheFresh ? { kevaId: cache.kevaId, last4: cache.last4 } : await findUserKeva(user, 4000);
       if (!keva) throw new Error('לא נמצאה הוראת קבע פעילה עם כרטיס אשראי בתוקף');
+
+      // עמדה חדשה: סיסמת הקיוסק ו-4 ספרות הכרטיס לפני כל חיוב
+      if (newClient) {
+        const auth = await authenticateKioskUser(event, { username: user.username, password: String(body.password || '') });
+        if (auth.locked) throw new Error(auth.message);
+        if (!auth.ok || auth.viaTemp || auth.user.id !== userId) throw new Error('סיסמת הקיוסק שגויה');
+      }
+      if (newClient || body.last4 !== undefined) {
+        await verifyKevaCardDigits(event, { tz: user.username, expected: keva.last4, entered: body.last4 });
+      }
 
       const pending = await reserveKevaCharge(event, { userId, amount, kevaId: keva.kevaId });
       const outcome = await runCharge(event, keva, pending, started);
