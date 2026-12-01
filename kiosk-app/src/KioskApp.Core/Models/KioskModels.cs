@@ -202,5 +202,7 @@ namespace KioskApp.Core.Models
         /// <summary>ההדפסה הבאה בחינם (חינם - פעם אחת לכל משתמש)</summary>
         public bool Free { get; set; }
         public DateTimeOffset? PrintedAt { get; set; }
+        /// <summary>ההודעה "נשלח אליך" כבר הוצגה בעמדה</summary>
+        public bool Notified { get; set; }
     }
 }
