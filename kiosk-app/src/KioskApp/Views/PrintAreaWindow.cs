@@ -22,13 +22,18 @@ namespace KioskApp.Views
         private readonly Button _printButton;
         private readonly Button _waitingTab;
         private readonly Button _historyTab;
+        private readonly Button _sentTab;
         private readonly Border _waitingView;
         private readonly Border _historyView;
+        private readonly Border _sentView;
+        private readonly StackPanel _sentList = new();
+        private bool _sentLoaded;
         private readonly StackPanel _historyList = new();
         private bool _historyLoaded;
         private bool _busy;
 
-        public PrintAreaWindow()
+        /// <param name="openSent">לפתוח ישר בלשונית "נשלחו אליי"</param>
+        public PrintAreaWindow(bool openSent = false)
         {
             Title = "אזור הדפסות";
             FlowDirection = FlowDirection.RightToLeft;
@@ -55,14 +60,15 @@ namespace KioskApp.Views
             });
 
             // לשוניות: ממתינות / היסטוריה
-            _waitingTab = MakeTab("ממתינות להדפסה", () => ShowTab(history: false));
-            _historyTab = MakeTab("היסטוריית הדפסות", () => ShowTab(history: true));
+            _waitingTab = MakeTab("ממתינות להדפסה", () => ShowTab(0));
+            _sentTab = MakeTab("נשלחו אליי", () => ShowTab(1));
+            _historyTab = MakeTab("היסטוריית הדפסות", () => ShowTab(2));
             panel.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 12),
-                Children = { _waitingTab, _historyTab }
+                Children = { _waitingTab, _sentTab, _historyTab }
             });
 
             // ===== ממתינות =====
@@ -119,6 +125,18 @@ namespace KioskApp.Views
             };
             panel.Children.Add(_historyView);
 
+            // ===== נשלחו אליי (קבצים שהגבאי שלח) =====
+            _sentView = new Border
+            {
+                Visibility = Visibility.Collapsed,
+                Background = Res<Brush>("KioskInputBrush"),
+                BorderBrush = Res<Brush>("KioskBorderBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Child = new ScrollViewer { Height = 400, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _sentList }
+            };
+            panel.Children.Add(_sentView);
+
             var close = new Button
             {
                 Content = "סגירה",
@@ -160,7 +178,7 @@ namespace KioskApp.Views
             PrintArea.Changed += Render;
             Closed += (_, _) => PrintArea.Changed -= Render;
             Render();
-            ShowTab(history: false);
+            ShowTab(openSent ? 1 : 0);
         }
 
         private Button MakeTab(string text, Action onClick)
@@ -178,13 +196,154 @@ namespace KioskApp.Views
             return b;
         }
 
-        private void ShowTab(bool history)
+        /// <summary>0 = ממתינות, 1 = נשלחו אליי, 2 = היסטוריה</summary>
+        private void ShowTab(int tab)
         {
-            _waitingView.Visibility = history ? Visibility.Collapsed : Visibility.Visible;
-            _historyView.Visibility = history ? Visibility.Visible : Visibility.Collapsed;
-            SetTabActive(_waitingTab, !history);
-            SetTabActive(_historyTab, history);
-            if (history && !_historyLoaded) _ = LoadHistoryAsync();
+            _waitingView.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _sentView.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
+            _historyView.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
+            SetTabActive(_waitingTab, tab == 0);
+            SetTabActive(_sentTab, tab == 1);
+            SetTabActive(_historyTab, tab == 2);
+            if (tab == 1 && !_sentLoaded) _ = LoadSentFilesAsync();
+            if (tab == 2 && !_historyLoaded) _ = LoadHistoryAsync();
+        }
+
+        // ===== נשלחו אליי =====
+
+        private async System.Threading.Tasks.Task LoadSentFilesAsync()
+        {
+            _sentLoaded = true;
+            _sentList.Children.Clear();
+            _sentList.Children.Add(Note("טוען..."));
+            var userId = App.Session.CurrentUser?.Id;
+            if (string.IsNullOrEmpty(userId)) return;
+            try
+            {
+                var files = await App.ApiClient.GetSentFilesAsync(userId);
+                _sentTab.Content = files.Count > 0 ? $"נשלחו אליי ({files.Count})" : "נשלחו אליי";
+                _sentList.Children.Clear();
+                if (files.Count == 0)
+                {
+                    _sentList.Children.Add(Note("לא נשלחו אליך קבצים להדפסה."));
+                    return;
+                }
+                var odd = false;
+                foreach (var f in files)
+                {
+                    _sentList.Children.Add(MakeSentRow(f, odd));
+                    odd = !odd;
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("אזור הדפסות: טעינת הקבצים שנשלחו נכשלה", ex);
+                _sentList.Children.Clear();
+                _sentList.Children.Add(Note("לא ניתן לטעון את הקבצים כרגע."));
+                _sentLoaded = false;
+            }
+        }
+
+        private UIElement MakeSentRow(KioskApp.Core.Models.SentFile f, bool odd)
+        {
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(new TextBlock
+            {
+                Text = System.IO.Path.GetFileNameWithoutExtension(f.FileName),
+                FontSize = 16,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (!string.IsNullOrWhiteSpace(f.Message))
+            {
+                texts.Children.Add(new TextBlock
+                {
+                    Text = f.Message,
+                    FontSize = 14,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Res<Brush>("KioskSecondaryTextBrush"),
+                    Margin = new Thickness(0, 2, 0, 2)
+                });
+            }
+            var status = (f.Free ? "בחינם" : "בתשלום") +
+                         $" · נשלח {f.CreatedAt.ToLocalTime():dd/MM} · נמחק ב-{f.ExpiresAt.ToLocalTime():dd/MM}" +
+                         (f.PrintedAt != null ? " · הודפס ✓" : "");
+            texts.Children.Add(new TextBlock { Text = status, FontSize = 13, Foreground = Res<Brush>("KioskMutedBrush") });
+
+            var inArea = PrintArea.Items.Any(i => i.SentFileId == f.Id);
+            var add = new Button
+            {
+                Content = inArea ? "באזור ההדפסות" : "הוספה לאזור ההדפסות",
+                Style = Res<Style>("KioskPrimaryButton"),
+                MinHeight = 40,
+                FontSize = 14,
+                Padding = new Thickness(12, 0, 12, 0),
+                IsEnabled = !inArea,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            add.Click += async (_, _) => await AddSentFileAsync(f, add);
+
+            var row = new DockPanel();
+            DockPanel.SetDock(add, Dock.Right); // RTL: שמאל
+            row.Children.Add(add);
+            row.Children.Add(texts);
+            return new Border
+            {
+                Background = odd ? Res<Brush>("KioskCardBrush") : Brushes.Transparent,
+                Padding = new Thickness(14, 10, 14, 10),
+                Child = row
+            };
+        }
+
+        private async System.Threading.Tasks.Task AddSentFileAsync(KioskApp.Core.Models.SentFile f, Button button)
+        {
+            var userId = App.Session.CurrentUser?.Id;
+            if (string.IsNullOrEmpty(userId)) return;
+            button.IsEnabled = false;
+            var progress = KioskMessageDialog.ShowProgress(this, "מכינים את הקובץ להדפסה", "נא להמתין מספר שניות...");
+            try
+            {
+                var data = await App.ApiClient.DownloadSentFileAsync(userId, f.Id);
+                if (WordConverter.IsWordFile(f.FileName))
+                {
+                    // Word: שומרים זמנית ומחירים ל-PDF (Word מוסתר) - כמו קובץ מ-USB
+                    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kiosk-sent-" + Guid.NewGuid().ToString("N"));
+                    System.IO.Directory.CreateDirectory(dir);
+                    var path = System.IO.Path.Combine(dir, "doc" + System.IO.Path.GetExtension(f.FileName));
+                    try
+                    {
+                        await System.IO.File.WriteAllBytesAsync(path, data);
+                        data = await WordConverter.ConvertToPdfAsync(path, TimeSpan.FromSeconds(90));
+                    }
+                    finally
+                    {
+                        try { System.IO.Directory.Delete(dir, recursive: true); } catch { }
+                    }
+                }
+                var pages = await PdfPrinter.CountPagesAsync(data);
+                PrintArea.Add(new PrintAreaItem
+                {
+                    Kind = PrintAreaItemKind.PdfFile,
+                    Title = System.IO.Path.GetFileNameWithoutExtension(f.FileName),
+                    Source = f.Free ? "נשלח מהגבאי (בחינם)" : "נשלח מהגבאי",
+                    Pages = pages,
+                    TotalPages = pages,
+                    DocumentData = data,
+                    SentFileId = f.Id,
+                    Free = f.Free
+                });
+                progress.CloseProgress();
+                button.Content = "באזור ההדפסות";
+                ShowTab(0);
+            }
+            catch (Exception ex)
+            {
+                progress.CloseProgress();
+                App.LogError("אזור הדפסות: הוספת קובץ שנשלח נכשלה", ex);
+                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "לא ניתן להוסיף את הקובץ",
+                    ex is InvalidOperationException || ex is KioskApp.Core.KioskApiException ? ex.Message : "הורדת הקובץ נכשלה. אפשר לנסות שוב.");
+                button.IsEnabled = true;
+            }
         }
 
         private void SetTabActive(Button tab, bool active)
@@ -250,7 +409,7 @@ namespace KioskApp.Views
                 : $"{item.Pages} {(item.Pages == 1 ? "עמוד" : "עמודים")}";
             var info = new TextBlock
             {
-                Text = $"{pagesText} · {item.Pages * Price:0.00} ₪",
+                Text = item.Free ? $"{pagesText} · חינם" : $"{pagesText} · {item.Pages * Price:0.00} ₪",
                 FontSize = 15,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -316,7 +475,7 @@ namespace KioskApp.Views
             _printButton.IsEnabled = selected.Count > 0 && !_busy;
             _printButton.Content = selected.Count == 0
                 ? "הדפסת הנבחרות"
-                : $"הדפסת הנבחרות ({selected.Count}) · {pages} עמודים · {pages * Price:0.00} ₪";
+                : $"הדפסת הנבחרות ({selected.Count}) · {pages} עמודים · {selected.Where(i => !i.Free).Sum(i => i.Pages) * Price:0.00} ₪";
         }
 
         private async Task PrintSelectedAsync()
@@ -330,6 +489,7 @@ namespace KioskApp.Views
             {
                 await monitor.PrintFromAreaAsync(selected);
                 _historyLoaded = false; // ההיסטוריה התעדכנה
+                _sentLoaded = false;    // "הודפס" בקבצים שנשלחו
             }
             catch (Exception ex)
             {

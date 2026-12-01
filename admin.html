@@ -540,6 +540,7 @@
                     <button class="sub-nav-btn" data-subtab="lib-sub-resets" onclick="switchLibrarySubTab('lib-sub-resets')">שחזור סיסמה בטלפון</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-waiting" onclick="switchLibrarySubTab('lib-sub-waiting')">תשלומים ממתינים</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-orphans" onclick="switchLibrarySubTab('lib-sub-orphans')">תשלומים לטיפול ידני <span id="libOrphansBadge" class="unread-dot" style="display:none;"></span></button>
+                    <button class="sub-nav-btn" data-subtab="lib-sub-sendfiles" onclick="switchLibrarySubTab('lib-sub-sendfiles')">שליחת קבצים להדפסה</button>
                 </div>
 
                 <div class="sub-panel active" id="lib-sub-users">
@@ -686,6 +687,40 @@
                         <table class="history-table">
                             <thead><tr><th>תאריך</th><th>סיבה</th><th>סכום</th><th>שם</th><th>ת"ז</th><th>טלפון</th><th>עסקה בנדרים / אישור</th><th>טיפול</th></tr></thead>
                             <tbody id="libOrphansTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="sub-panel" id="lib-sub-sendfiles">
+                    <h3 style="font-size:15px; color:#1a365d; margin-top:0;">שליחת קובץ להדפסה</h3>
+                    <p class="panel-desc">שולחים קובץ PDF או Word (עד 4MB) למשתמש אחד או לכמה. הוא יופיע להם בעמדה באזור ההדפסות, בלשונית "נשלחו אליי". הקובץ נשמר 30 יום ואז נמחק. הדפסה בחינם - פעם אחת לכל משתמש (הדפסה נוספת בתשלום רגיל).</p>
+                    <div class="form-grid">
+                        <div class="field full"><label>קובץ (PDF / Word) *</label><input type="file" id="libSendFileInput" accept=".pdf,.doc,.docx"></div>
+                        <div class="field full"><label>הודעה למשתמש (לא חובה)</label><textarea id="libSendFileMessage" rows="2" maxlength="500" placeholder="לדוגמה: הדף לשיעור של מחר"></textarea></div>
+                        <div class="field"><label>תשלום</label>
+                            <select id="libSendFileFree">
+                                <option value="paid">בתשלום (מהיתרה, לפי תעריף ההדפסה)</option>
+                                <option value="free">בחינם</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field full" style="margin-top:8px;">
+                        <label>נמענים * <span id="libSendFileCount" style="color:#718096; font-weight:normal;"></span></label>
+                        <input type="text" id="libSendFileSearch" placeholder="חיפוש לפי שם או ת&quot;ז" oninput="renderLibrarySendRecipients()" style="margin-bottom:6px;">
+                        <div id="libSendFileRecipients" style="max-height:240px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:6px 10px; background:#fff;"></div>
+                    </div>
+                    <button class="btn" id="libSendFileBtn" onclick="sendLibraryFile()" style="width:auto; padding:12px 30px; margin-top:10px;">שליחה</button>
+                    <div class="form-error" id="libSendFileError"></div>
+                    <div class="success-box" id="libSendFileSuccess"></div>
+
+                    <h3 style="font-size:15px; color:#1a365d; margin-top:30px;">קבצים שנשלחו</h3>
+                    <button class="history-btn" onclick="fetchLibrarySentFiles()">🔄 רענון</button>
+                    <div id="libSentFilesLoading" class="loading" style="display:none;">טוען נתונים...</div>
+                    <div id="libSentFilesError" class="form-error"></div>
+                    <div class="table-scroll">
+                        <table class="history-table">
+                            <thead><tr><th>קובץ</th><th>נשלח</th><th>תשלום</th><th>נמענים</th><th>נמחק ב-</th><th></th></tr></thead>
+                            <tbody id="libSentFilesBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -1815,6 +1850,10 @@
         if (subId === 'lib-sub-resets') fetchLibraryPasswordResets();
         if (subId === 'lib-sub-waiting') fetchLibraryWaitingCredits();
         if (subId === 'lib-sub-orphans') fetchLibraryOrphans();
+        if (subId === 'lib-sub-sendfiles') {
+            if (libraryUsersData.length === 0) fetchLibraryUsers().then(renderLibrarySendRecipients); else renderLibrarySendRecipients();
+            fetchLibrarySentFiles();
+        }
     }
 
     async function fetchLibraryOrphans() {
@@ -1866,6 +1905,135 @@
             fetchLibraryOrphans();
         } catch (err) {
             alert('הסימון נכשל: ' + err.message);
+        }
+    }
+
+    // ===== שליחת קבצים להדפסה =====
+    const librarySendSelected = new Set();
+
+    function renderLibrarySendRecipients() {
+        const box = document.getElementById('libSendFileRecipients');
+        const q = (document.getElementById('libSendFileSearch').value || '').trim().toLowerCase();
+        const users = libraryUsersData.filter(u => u.isActive !== false &&
+            (!q || String(u.username).includes(q) || String(u.displayName || '').toLowerCase().includes(q)));
+        if (users.length === 0) {
+            box.innerHTML = '<div style="color:#718096; padding:6px;">אין משתמשים מתאימים.</div>';
+        } else {
+            box.innerHTML = users.map(u => `
+                <label style="display:flex; gap:8px; align-items:center; padding:4px 0; cursor:pointer;">
+                    <input type="checkbox" ${librarySendSelected.has(u.id) ? 'checked' : ''} onchange="toggleLibrarySendRecipient('${u.id}', this.checked)">
+                    <span>${escapeHtml(u.displayName || '')} <small style="color:#718096;">${escapeHtml(u.username)}</small></span>
+                </label>`).join('');
+        }
+        updateLibrarySendCount();
+    }
+
+    function updateLibrarySendCount() {
+        document.getElementById('libSendFileCount').innerText = librarySendSelected.size > 0 ? `(נבחרו ${librarySendSelected.size})` : '';
+    }
+
+    function toggleLibrarySendRecipient(id, on) {
+        if (on) librarySendSelected.add(id); else librarySendSelected.delete(id);
+        updateLibrarySendCount();
+    }
+
+    function readFileAsBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+            reader.onerror = () => reject(new Error('קריאת הקובץ נכשלה'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function sendLibraryFile() {
+        const errorDiv = document.getElementById('libSendFileError');
+        const successDiv = document.getElementById('libSendFileSuccess');
+        errorDiv.style.display = 'none';
+        successDiv.style.display = 'none';
+        const fail = (msg) => { errorDiv.innerText = msg; errorDiv.style.display = 'block'; };
+        const file = document.getElementById('libSendFileInput').files[0];
+        if (!file) return fail('יש לבחור קובץ');
+        if (!/\.(pdf|docx?)$/i.test(file.name)) return fail('אפשר לשלוח רק קובצי PDF או Word');
+        if (file.size > 4 * 1024 * 1024) return fail('הקובץ גדול מדי (עד 4MB)');
+        if (librarySendSelected.size === 0) return fail('יש לבחור לפחות נמען אחד');
+
+        const btn = document.getElementById('libSendFileBtn');
+        btn.disabled = true;
+        btn.innerText = 'שולח...';
+        try {
+            const contentBase64 = await readFileAsBase64(file);
+            const count = librarySendSelected.size;
+            await authedFetch('/.netlify/functions/library-admin-sent-files', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'send',
+                    fileName: file.name,
+                    contentBase64,
+                    userIds: [...librarySendSelected],
+                    free: document.getElementById('libSendFileFree').value === 'free',
+                    message: document.getElementById('libSendFileMessage').value.trim()
+                })
+            });
+            successDiv.innerText = `✅ הקובץ נשלח ל-${count} משתמשים.`;
+            successDiv.style.display = 'block';
+            librarySendSelected.clear();
+            document.getElementById('libSendFileInput').value = '';
+            document.getElementById('libSendFileMessage').value = '';
+            renderLibrarySendRecipients();
+            fetchLibrarySentFiles();
+        } catch (err) {
+            fail(err.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = 'שליחה';
+        }
+    }
+
+    async function fetchLibrarySentFiles() {
+        const loading = document.getElementById('libSentFilesLoading');
+        const errorDiv = document.getElementById('libSentFilesError');
+        const body = document.getElementById('libSentFilesBody');
+        loading.style.display = 'block';
+        errorDiv.style.display = 'none';
+        try {
+            const result = await authedFetch('/.netlify/functions/library-admin-sent-files', { method: 'GET' });
+            loading.style.display = 'none';
+            if (result.files.length === 0) {
+                body.innerHTML = '<tr><td colspan="6" style="color:#718096;">לא נשלחו קבצים.</td></tr>';
+                return;
+            }
+            body.innerHTML = result.files.map(f => {
+                const printed = f.recipients.filter(r => r.printedAt).length;
+                const names = f.recipients.map(r => `${escapeHtml(r.displayName)}${r.printedAt ? ' ✓' : ''}`).join(', ');
+                return `<tr>
+                    <td>${escapeHtml(f.fileName)}${f.message ? `<br><small style="color:#4a5568;">${escapeHtml(f.message)}</small>` : ''}</td>
+                    <td>${new Date(f.createdAt).toLocaleDateString('he-IL')}</td>
+                    <td>${f.free ? '<span class="badge-success">חינם</span>' : 'בתשלום'}</td>
+                    <td><small>${names}</small><br><small style="color:#718096;">הדפיסו: ${printed} מתוך ${f.recipients.length}</small></td>
+                    <td>${new Date(f.expiresAt).toLocaleDateString('he-IL')}</td>
+                    <td><button class="remove-btn" onclick="deleteLibrarySentFile('${f.id}')">מחיקה</button></td>
+                </tr>`;
+            }).join('');
+        } catch (err) {
+            loading.style.display = 'none';
+            errorDiv.innerText = err.message;
+            errorDiv.style.display = 'block';
+        }
+    }
+
+    async function deleteLibrarySentFile(id) {
+        if (!confirm('למחוק את הקובץ? הוא לא יופיע יותר למשתמשים בעמדה.')) return;
+        try {
+            await authedFetch('/.netlify/functions/library-admin-sent-files', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'delete', id })
+            });
+            fetchLibrarySentFiles();
+        } catch (err) {
+            alert(err.message);
         }
     }
 

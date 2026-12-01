@@ -1833,7 +1833,185 @@ async function failKevaCharge(event, token, reason) {
   await markPendingTopupOutcome(event, token, { status: 'failed', failReason: String(reason || '').slice(0, 300), signup: undefined });
 }
 
+// ===================== קבצים שהגבאי שולח להדפסה (מדף הניהול) =====================
+//
+// הגבאי מעלה קובץ (PDF / Word) ושולח אותו למשתמש אחד או לכמה. כל קובץ נשמר כ-blob נפרד
+// (sent-files/<id>), והרשימה ב-sent-files.json. בכל שליחה נקבע אם ההדפסה בחינם או בתשלום
+// מהיתרה. הקובץ נמחק אחרי SENT_FILE_DAYS ימים. הדפסה בחינם - פעם אחת לכל נמען (הדפסה חוזרת
+// בתשלום רגיל).
+
+const SENT_FILES_KEY = 'sent-files.json';
+const SENT_FILE_DAYS = 30;
+const SENT_FILE_MAX_BYTES = 4 * 1024 * 1024;
+const SENT_FILE_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+
+function sentFileBlobKey(id) { return `sent-files/${id}`; }
+
+// מוחק קבצים שפג תוקפם (הרשימה + התוכן). נקרא בכל פעולה על הקבצים
+async function purgeExpiredSentFiles(event) {
+  const store = getKioskStore(event);
+  const now = Date.now();
+  const expired = await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    const gone = list.filter(f => Date.parse(f.expiresAt) <= now);
+    if (gone.length === 0) return [];
+    const keep = list.filter(f => Date.parse(f.expiresAt) > now);
+    list.length = 0;
+    list.push(...keep);
+    return gone.map(f => f.id);
+  });
+  for (const id of expired) {
+    await store.delete(sentFileBlobKey(id)).catch(() => {});
+  }
+}
+
+async function createSentFile(event, { fileName, contentBase64, userIds, free, message, createdBy }) {
+  const name = String(fileName || '').trim().replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120);
+  const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+  if (!name || !SENT_FILE_EXTENSIONS.includes(ext)) throw new Error('אפשר לשלוח רק קובצי PDF או Word');
+  const data = Buffer.from(String(contentBase64 || ''), 'base64');
+  if (data.length === 0) throw new Error('הקובץ ריק');
+  if (data.length > SENT_FILE_MAX_BYTES) throw new Error('הקובץ גדול מדי (עד 4MB)');
+  const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))];
+  if (ids.length === 0) throw new Error('יש לבחור לפחות משתמש אחד');
+  const cleanMessage = String(message || '').trim().slice(0, 500);
+
+  const store = getKioskStore(event);
+  const users = (await store.get(USERS_KEY, { type: 'json' })) || {};
+  const missing = ids.filter(id => !users[id]);
+  if (missing.length > 0) throw new Error('חלק מהמשתמשים שנבחרו לא נמצאו');
+
+  await purgeExpiredSentFiles(event);
+  const id = crypto.randomUUID();
+  await store.set(sentFileBlobKey(id), data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
+  const now = new Date();
+  const entry = {
+    id,
+    fileName: name,
+    size: data.length,
+    free: !!free,
+    message: cleanMessage,
+    createdBy: String(createdBy || ''),
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + SENT_FILE_DAYS * 24 * 3600 * 1000).toISOString(),
+    recipients: ids.map(userId => ({ userId, printedAt: null, freeUsed: false }))
+  };
+  await writeWithRetry(store, SENT_FILES_KEY, [], (list) => { list.push(entry); return null; });
+  return entry;
+}
+
+// לדף הניהול: כל הקבצים, עם שמות הנמענים
+async function listSentFilesForAdmin(event) {
+  await purgeExpiredSentFiles(event);
+  const store = getKioskStore(event);
+  const list = (await store.get(SENT_FILES_KEY, { type: 'json' })) || [];
+  const users = (await store.get(USERS_KEY, { type: 'json' })) || {};
+  return list
+    .map(f => ({
+      ...f,
+      recipients: f.recipients.map(r => ({
+        ...r,
+        displayName: users[r.userId] ? (users[r.userId].displayName || users[r.userId].username) : '(נמחק)'
+      }))
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+async function deleteSentFile(event, id) {
+  const store = getKioskStore(event);
+  await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    const i = list.findIndex(f => f.id === id);
+    if (i >= 0) list.splice(i, 1);
+    return null;
+  });
+  await store.delete(sentFileBlobKey(id)).catch(() => {});
+}
+
+// לעמדה: הקבצים שנשלחו למשתמש הזה (ועוד לא פג תוקפם)
+async function listSentFilesForUser(event, userId) {
+  await purgeExpiredSentFiles(event);
+  const store = getKioskStore(event);
+  const list = (await store.get(SENT_FILES_KEY, { type: 'json' })) || [];
+  return list
+    .filter(f => f.recipients.some(r => r.userId === userId))
+    .map(f => {
+      const me = f.recipients.find(r => r.userId === userId);
+      return {
+        id: f.id, fileName: f.fileName, size: f.size, message: f.message,
+        createdAt: f.createdAt, expiresAt: f.expiresAt,
+        free: f.free && !me.freeUsed, // חינם - פעם אחת
+        printedAt: me.printedAt,
+        notified: !!me.notifiedAt     // ההודעה "נשלח אליך" כבר הוצגה בעמדה (מוצגת פעם אחת בלבד)
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+async function getSentFileContent(event, userId, id) {
+  const store = getKioskStore(event);
+  const list = (await store.get(SENT_FILES_KEY, { type: 'json' })) || [];
+  const f = list.find(x => x.id === id);
+  if (!f || !f.recipients.some(r => r.userId === userId) || Date.parse(f.expiresAt) <= Date.now()) {
+    throw new Error('הקובץ לא נמצא (ייתכן שנמחק או שפג תוקפו)');
+  }
+  const data = await store.get(sentFileBlobKey(id), { type: 'arrayBuffer' });
+  if (!data) throw new Error('תוכן הקובץ לא נמצא');
+  return { fileName: f.fileName, contentBase64: Buffer.from(data).toString('base64') };
+}
+
+// הדפסה בחינם של קובץ שנשלח: בדיקה וסימון באותה כתיבה (פעם אחת בלבד), ורישום בהיסטוריה (0 ₪)
+async function useFreeSentFilePrint(event, { userId, id, pages }) {
+  const store = getKioskStore(event);
+  const f = await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    const file = list.find(x => x.id === id);
+    if (!file || Date.parse(file.expiresAt) <= Date.now()) throw new Error('הקובץ לא נמצא');
+    const me = file.recipients.find(r => r.userId === userId);
+    if (!me) throw new Error('הקובץ לא נשלח למשתמש הזה');
+    if (!file.free || me.freeUsed) throw new Error('ההדפסה בחינם של הקובץ הזה כבר נוצלה');
+    me.freeUsed = true;
+    me.printedAt = new Date().toISOString();
+    return { fileName: file.fileName };
+  });
+  const transaction = await appendTransaction(event, {
+    userId, type: 'charge', source: 'print', amount: 0, pages: Number(pages) || 0,
+    description: `הדפסת ${Number(pages) || 0} עמודים בחינם (נשלח ע"י הגבאי) - ${cleanPrintTitle(f.fileName)}`
+  });
+  return { transaction };
+}
+
+// ההודעה "נשלחו אליך קבצים" הוצגה למשתמש - לא מציגים אותה שוב על הקבצים האלה
+async function markSentFilesNotified(event, { userId, ids }) {
+  const wanted = new Set((Array.isArray(ids) ? ids : []).map(String));
+  if (wanted.size === 0) return;
+  const store = getKioskStore(event);
+  await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    for (const f of list) {
+      if (!wanted.has(f.id)) continue;
+      const me = f.recipients.find(r => r.userId === userId);
+      if (me && !me.notifiedAt) me.notifiedAt = new Date().toISOString();
+    }
+    return null;
+  });
+}
+
+// הדפסה בתשלום של קובץ שנשלח - רק סימון "הודפס" (החיוב עצמו כמו כל הדפסה)
+async function markSentFilePrinted(event, { userId, id }) {
+  const store = getKioskStore(event);
+  await writeWithRetry(store, SENT_FILES_KEY, [], (list) => {
+    const me = (list.find(x => x.id === id) || { recipients: [] }).recipients.find(r => r.userId === userId);
+    if (me) me.printedAt = new Date().toISOString();
+    return null;
+  });
+}
+
 module.exports = {
+  createSentFile,
+  listSentFilesForAdmin,
+  deleteSentFile,
+  listSentFilesForUser,
+  getSentFileContent,
+  useFreeSentFilePrint,
+  markSentFilePrinted,
+  markSentFilesNotified,
   KEVA_CHARGE_MAX_PER_CHARGE,
   KEVA_CHARGE_MAX_PER_DAY,
   setKevaChargeConsent,
