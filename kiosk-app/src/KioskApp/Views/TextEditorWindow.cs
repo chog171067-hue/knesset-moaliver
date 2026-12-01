@@ -166,6 +166,22 @@ namespace KioskApp.Views
         }
 
         /// <summary>בניתוק: סוגר את העורך ומוחק את הטקסט - המשתמש הבא מתחיל בעמוד ריק.</summary>
+        /// <summary>יש טקסט בעורך (נמחק בניתוק) - להתראה לפני ניתוק אוטומטי</summary>
+        public static bool HasText
+        {
+            get
+            {
+                try
+                {
+                    var editor = _instance;
+                    if (editor == null || editor._closed) return false;
+                    var doc = editor._editor.Document;
+                    return new System.Windows.Documents.TextRange(doc.ContentStart, doc.ContentEnd).Text.Trim().Length > 0;
+                }
+                catch { return false; }
+            }
+        }
+
         public static void EndSession()
         {
             if (_instance == null) return;

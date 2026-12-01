@@ -86,6 +86,9 @@ namespace KioskApp.Services
             if (_watcher != null) return;
             _stopCts = new CancellationTokenSource();
 
+            // כל מעקב בנפרד: תקלה באחד לא מבטלת את השני
+            var wmiOk = false;
+            var spoolerOk = false;
             try
             {
                 var query = new WqlEventQuery(
@@ -93,18 +96,35 @@ namespace KioskApp.Services
                 _watcher = new ManagementEventWatcher(query);
                 _watcher.EventArrived += OnPrintJobCreated;
                 _watcher.Start();
-                _spooler = new SpoolerWatcher(doc => PrepaidJobs.ContainsKey(doc));
-                _spooler.JobAdded += OnSpoolerJobAdded;
-                _spooler.Start();
-                WindowGuard.DriverProblemDetected += OnDriverProblem;
+                wmiOk = true;
             }
             catch (Exception ex)
             {
-                // אין WMI זמין / אין הרשאה - לא מפילים את כל האפליקציה בגלל זה,
-                // רק מדווחים כדי שמנהל המערכת יוכל לבדוק (חיוב הדפסה פשוט לא יעבוד)
-                MonitorError?.Invoke(this, $"ניטור הדפסה לא הופעל: {ex.Message}");
+                _watcher = null;
+                MonitorError?.Invoke(this, $"מעקב ההדפסות (WMI) לא הופעל: {ex.Message}");
             }
+            try
+            {
+                _spooler = new SpoolerWatcher(doc => PrepaidJobs.ContainsKey(doc));
+                _spooler.JobAdded += OnSpoolerJobAdded;
+                _spooler.Start();
+                spoolerOk = true;
+            }
+            catch (Exception ex)
+            {
+                try { _spooler?.Dispose(); } catch { }
+                _spooler = null;
+                MonitorError?.Invoke(this, $"המעקב המיידי אחרי ההדפסות לא הופעל: {ex.Message}");
+            }
+            WindowGuard.DriverProblemDetected += OnDriverProblem;
+            IsActive = wmiOk || spoolerOk;
         }
+
+        /// <summary>
+        /// false = אף מעקב לא עלה: הדפסות לא יחויבו. הקיוסק מודיע למשתמש ומבטל כל עבודה חדשה
+        /// בתור (ראו App.StartSessionServices).
+        /// </summary>
+        public bool IsActive { get; private set; }
 
         public void Stop()
         {
@@ -610,6 +630,7 @@ namespace KioskApp.Services
         /// </summary>
         public async Task<(string? DocumentName, bool AddedToArea)> PrepayAsync(string printerName, int pages, string title, bool allowArea = true)
         {
+            if (ShowBlockedIfNeeded()) return (null, false);
             var userId = _getCurrentUserId();
             if (string.IsNullOrEmpty(userId)) return (null, false);
             var price = App.Session.Config?.PricePerPage ?? 0;
@@ -661,6 +682,7 @@ namespace KioskApp.Services
         /// </summary>
         public async Task<int> PrintFromAreaAsync(IReadOnlyList<PrintAreaItem> items)
         {
+            if (ShowBlockedIfNeeded()) return 0;
             var userId = _getCurrentUserId();
             if (string.IsNullOrEmpty(userId) || items.Count == 0) return 0;
 
@@ -844,27 +866,58 @@ namespace KioskApp.Services
         }
 
         /// <summary>
-        /// מחכים שהתוכנה תסיים לשלוח את העבודה לתור (עד 30 שניות) - רק אז מספר העמודים סופי.
+        /// מחכים שהתוכנה תסיים לשלוח את העבודה לתור - רק אז מספר העמודים סופי. הדפסה גדולה (ספר
+        /// שלם) יכולה להיטען כמה דקות: אחרי כמה שניות מוצג "מכין את ההדפסה...", ומחכים עד
+        /// MaxSpoolWait. העבודה עצורה בתור כל הזמן הזה, כך שלא יוצא כלום לפני החיוב.
         /// </summary>
+        private static readonly TimeSpan MaxSpoolWait = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan SpoolProgressAfter = TimeSpan.FromSeconds(3);
+
         private static async Task<int> WaitForSpoolingAsync(string printerName, int jobId, int pagesSoFar)
         {
             var pages = pagesSoFar;
-            for (var i = 0; i < 60; i++)
+            var started = DateTime.Now;
+            KioskMessageDialog? progress = null;
+            try
             {
-                try
+                while (DateTime.Now - started < MaxSpoolWait)
                 {
-                    using var printServer = new PrintServer();
-                    using var queue = printServer.GetPrintQueue(printerName);
-                    using var job = queue.GetJob(jobId);
-                    job.Refresh();
-                    if (job.NumberOfPages > pages) pages = job.NumberOfPages;
-                    if (!job.IsSpooling) break;
+                    try
+                    {
+                        using var printServer = new PrintServer();
+                        using var queue = printServer.GetPrintQueue(printerName);
+                        using var job = queue.GetJob(jobId);
+                        job.Refresh();
+                        if (job.NumberOfPages > pages) pages = job.NumberOfPages;
+                        if (!job.IsSpooling) break;
+                    }
+                    catch
+                    {
+                        break; // העבודה כבר לא בתור / אין גישה - נשארים עם מה שידוע
+                    }
+                    if (progress == null && DateTime.Now - started > SpoolProgressAfter)
+                    {
+                        try
+                        {
+                            progress = Application.Current.Dispatcher.Invoke(() =>
+                                KioskMessageDialog.ShowProgress(App.ActiveWindow(), "מכין את ההדפסה...",
+                                    "ההדפסה גדולה ועדיין נטענת. נא להמתין - סיכום ההדפסה יופיע בסיום."));
+                        }
+                        catch (Exception ex) { App.LogError("הדפסה: חלון ההמתנה", ex); }
+                    }
+                    await Task.Delay(500);
                 }
-                catch
+                if (DateTime.Now - started >= MaxSpoolWait)
+                    App.LogInfo($"הדפסה: עבודה {jobId} עדיין נטענת אחרי {MaxSpoolWait.TotalMinutes} דקות - חיוב לפי {pages} עמודים");
+                else if (DateTime.Now - started > SpoolProgressAfter)
+                    App.LogInfo($"הדפסה: עבודה {jobId} נטענה ב-{(DateTime.Now - started).TotalSeconds:0} שניות, {pages} עמודים");
+            }
+            finally
+            {
+                if (progress != null)
                 {
-                    break; // העבודה כבר לא בתור / אין גישה - נשארים עם מה שידוע
+                    try { Application.Current.Dispatcher.Invoke(progress.CloseProgress); } catch { }
                 }
-                await Task.Delay(500);
             }
             return Math.Max(1, pages);
         }
@@ -948,6 +1001,53 @@ namespace KioskApp.Services
             }
         }
 
-        public void Dispose() => Stop();
+        // ===== כשאף מעקב לא עלה: מבטלים כל עבודה במדפסת אמיתית (לא מדפיסים בלי חיוב) =====
+        private Timer? _blockTimer;
+
+        /// <summary>ההדפסה חסומה (אף מעקב לא עלה) - מציג הודעה ומחזיר true, לפני שמחייבים משהו</summary>
+        private bool ShowBlockedIfNeeded()
+        {
+            if (_blockTimer == null) return false;
+            KioskMessageDialog.ShowMessage(App.ActiveWindow(), KioskMessageKind.Error, "ההדפסה אינה זמינה",
+                "בגלל תקלה זמנית, אי אפשר להדפיס בחיבור הזה. אפשר לנסות להתנתק ולהתחבר שוב. אם התקלה חוזרת - נא לפנות לגבאים.");
+            return true;
+        }
+
+        public void StartBlockingFallback()
+        {
+            _blockTimer?.Dispose();
+            _blockTimer = new Timer(_ => CancelAllRealJobs(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        }
+
+        private static void CancelAllRealJobs()
+        {
+            try
+            {
+                using var server = new LocalPrintServer();
+                foreach (var queue in server.GetPrintQueues())
+                {
+                    using (queue)
+                    {
+                        if (IsVirtualPrinter(queue.FullName)) continue;
+                        foreach (var job in queue.GetPrintJobInfoCollection())
+                        {
+                            using (job)
+                            {
+                                try { job.Cancel(); App.LogInfo($"הדפסה חסומה (אין מעקב): עבודה {job.JobIdentifier} בוטלה"); }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            _blockTimer?.Dispose();
+            _blockTimer = null;
+            Stop();
+        }
     }
 }

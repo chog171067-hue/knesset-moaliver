@@ -1108,8 +1108,41 @@ async function getPendingTopupEntry(event, token) {
 async function recordOrphanTopup(event, details) {
   const store = getKioskStore(event);
   await writeWithRetry(store, ORPHAN_TOPUPS_KEY, [], (orphans) => {
-    orphans.push({ ...details, receivedAt: new Date().toISOString() });
+    orphans.push({ id: crypto.randomUUID(), ...details, receivedAt: new Date().toISOString() });
     return null;
+  });
+}
+
+// דף הניהול: "תשלומים לטיפול ידני" (החדשים קודם). לרשומות ישנות בלי מזהה - מזהה לפי המיקום ברשימה.
+function orphanId(entry, index) {
+  return entry.id || `idx-${index}`;
+}
+
+async function listOrphanTopups(event) {
+  const store = getKioskStore(event);
+  const list = (await store.get(ORPHAN_TOPUPS_KEY, { type: 'json' })) || [];
+  return list.map((o, i) => ({
+    id: orphanId(o, i),
+    receivedAt: o.receivedAt || null,
+    reason: o.reason || '',
+    amount: o.amount != null ? o.amount : null,
+    clientName: o.clientName || '',
+    zeout: o.zeout || '',
+    phone: o.phone || '',
+    nedarimTransactionId: o.nedarimTransactionId || '',
+    confirmation: o.confirmation || '',
+    handled: o.handled || null
+  })).reverse();
+}
+
+// סימון "טופל" (הגבאי טען ידנית / בירר שלא היה חיוב), עם הערה
+async function markOrphanHandled(event, { id, note, performedBy }) {
+  const store = getKioskStore(event);
+  return writeWithRetry(store, ORPHAN_TOPUPS_KEY, [], (list) => {
+    const index = list.findIndex((o, i) => orphanId(o, i) === String(id));
+    if (index < 0) throw new Error('הרשומה לא נמצאה');
+    list[index].handled = { at: new Date().toISOString(), by: performedBy || '', note: String(note || '').slice(0, 300) };
+    return list[index].handled;
   });
 }
 
@@ -1859,6 +1892,8 @@ module.exports = {
   attachNedarimCreateId,
   getPendingTopupEntry,
   recordOrphanTopup,
+  listOrphanTopups,
+  markOrphanHandled,
   getPendingTopupStatus,
   processNedarimWebhookTransaction,
   applyWaitingCredits,

@@ -166,7 +166,7 @@ async function runCharge(event, keva, pending, started) {
     return {
       success: false,
       uncertain: true,
-      error: 'החיוב בנדרים פלוס בוצע, אבל הטעינה ליתרה לא הושלמה. הגבאים יטפלו בזה. אין לנסות שוב.'
+      error: 'תקלה בחיוב היתרה. אין לנסות שוב. יש לפנות לגבאים.'
     };
   }
 }

@@ -88,8 +88,12 @@ namespace KioskApp.Views
                     var webViewEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, webViewData);
                     await WebView.EnsureCoreWebView2Async(webViewEnv);
                     WebView.CoreWebView2!.WebMessageReceived += OnWebMessageReceived;
-                    WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-                    WebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                    KioskApp.Services.WebViewHardening.Apply(WebView.CoreWebView2, "חלון התשלום");
+                    // רק הדף המתווך שלנו והאייפרם של נדרים פלוס
+                    var siteHost = new Uri(App.Config.ApiBaseUrl).Host.ToLowerInvariant();
+                    var allowedHosts = KioskApp.Services.WebViewHardening.NedarimHostSuffixes.Append(siteHost).ToArray();
+                    KioskApp.Services.WebViewHardening.AllowNavigationOnlyTo(WebView.CoreWebView2,
+                        url => KioskApp.Services.WebViewHardening.IsHttpsHost(url, allowedHosts), "חלון התשלום");
                 }
                 // לא שולחים את פקודת התשלום אוטומטית: היא הייתה נשלחת לפני שהמשתמש הספיק
                 // להקליד את פרטי הכרטיס, ונדרים פלוס מתעלם ממנה. המשתמש לוחץ "בצע תשלום"
@@ -513,14 +517,11 @@ namespace KioskApp.Views
 
             if (result.Uncertain)
             {
-                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Info, "לא ידוע אם החיוב בוצע",
-                    !string.IsNullOrEmpty(result.Error) && result.Error.Contains("הגבאים")
-                        ? result.Error
-                        : _signup != null
-                        ? "לא התקבלה תשובה מנדרים פלוס. אם החיוב בוצע - החשבון ייפתח לבד תוך כמה דקות, ואז אפשר להיכנס " +
-                          "עם תעודת הזהות והסיסמה שבחרתם. אין לנסות שוב לפני שבודקים."
-                        : "לא התקבלה תשובה מנדרים פלוס. אם החיוב בוצע - היתרה תתעדכן לבד תוך כמה דקות " +
-                          "(אפשר להתנתק ולהתחבר מחדש כדי לראות). אין לנסות שוב לפני שבודקים.");
+                // לא ידוע אם הכרטיס חויב (אין תשובה / תקלת שרת), או שחויב והטעינה נכשלה. אם חויב - השרת
+                // ישלים את הטעינה לבד, או שהתשלום יופיע לגבאים ב"תשלומים לטיפול ידני"
+                App.LogInfo($"חיוב מהוראת קבע: תוצאה לא ודאית - {result.Error ?? "אין תשובה"}");
+                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "תקלה בחיוב היתרה",
+                    "תקלה בחיוב היתרה. אין לנסות שוב. יש לפנות לגבאים.");
                 Close();
                 return;
             }

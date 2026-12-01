@@ -539,6 +539,7 @@
                     <button class="sub-nav-btn" data-subtab="lib-sub-settings" onclick="switchLibrarySubTab('lib-sub-settings')">הגדרות</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-resets" onclick="switchLibrarySubTab('lib-sub-resets')">שחזור סיסמה בטלפון</button>
                     <button class="sub-nav-btn" data-subtab="lib-sub-waiting" onclick="switchLibrarySubTab('lib-sub-waiting')">תשלומים ממתינים</button>
+                    <button class="sub-nav-btn" data-subtab="lib-sub-orphans" onclick="switchLibrarySubTab('lib-sub-orphans')">תשלומים לטיפול ידני <span id="libOrphansBadge" class="unread-dot" style="display:none;"></span></button>
                 </div>
 
                 <div class="sub-panel active" id="lib-sub-users">
@@ -671,6 +672,20 @@
                         <table class="history-table">
                             <thead><tr><th>תאריך</th><th>מצב</th><th>סכום</th><th>שם</th><th>ת"ז</th><th>טלפון</th><th>פרטים</th><th>שיוך לחשבון</th></tr></thead>
                             <tbody id="libWaitingTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="sub-panel" id="lib-sub-orphans">
+                    <h3 style="font-size:15px; color:#1a365d; margin-top:0;">תשלומים לטיפול ידני</h3>
+                    <p class="panel-desc">הודעות תשלום מנדרים פלוס שלא נטענו ליתרה אוטומטית: הודעה שלא תאמה לעסקה שהעמדה פתחה, או חיוב שבוצע והטעינה שלו נכשלה (בעמדה הופיע "תקלה בחיוב היתרה"). מה עושים: בודקים בנדרים פלוס לפי מספר העסקה אם היה חיוב בפועל. אם כן, והיתרה לא עודכנה - טוענים ידנית ("משתמשים" ← "הטענה"). בסוף לוחצים "טופל" וכותבים מה נעשה.</p>
+                    <button class="history-btn" onclick="fetchLibraryOrphans()">🔄 רענון</button>
+                    <label style="margin-inline-start:12px;"><input type="checkbox" id="libOrphansShowHandled" onchange="fetchLibraryOrphans()"> להציג גם רשומות שטופלו</label>
+                    <div id="libOrphansLoading" class="loading" style="display:none;">טוען נתונים...</div>
+                    <div id="libOrphansError" class="form-error"></div>
+                    <div id="libOrphansTableWrap" class="table-scroll" style="display:none;">
+                        <table class="history-table">
+                            <thead><tr><th>תאריך</th><th>סיבה</th><th>סכום</th><th>שם</th><th>ת"ז</th><th>טלפון</th><th>עסקה בנדרים / אישור</th><th>טיפול</th></tr></thead>
+                            <tbody id="libOrphansTableBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -936,7 +951,7 @@
         if (tabId === 'tab-email-requests' && !emailReqLoaded) fetchEmailRequests();
         if (tabId === 'tab-eligible' && !eligibleLoaded) { fetchEligibleList(); fetchCommunity(); }
         if (tabId === 'tab-visits' && !visitsLoaded) fetchVisitStats();
-        if (tabId === 'tab-library' && !libraryUsersLoaded) { libraryUsersLoaded = true; fetchLibraryUsers(); fetchLegacyBalances(); }
+        if (tabId === 'tab-library' && !libraryUsersLoaded) { libraryUsersLoaded = true; fetchLibraryUsers(); fetchLegacyBalances(); fetchLibraryOrphans(); }
         if (tabId === 'tab-donation' && !donationLoaded) { donationLoaded = true; fetchDonationProfiles(); }
         if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); }
         if (tabId === 'tab-prayers' && !prayersLoaded) { prayersLoaded = true; fetchPrayerConfig(); }
@@ -1799,6 +1814,59 @@
         if (subId === 'lib-sub-settings' && !libraryConfigLoaded) fetchLibraryConfig();
         if (subId === 'lib-sub-resets') fetchLibraryPasswordResets();
         if (subId === 'lib-sub-waiting') fetchLibraryWaitingCredits();
+        if (subId === 'lib-sub-orphans') fetchLibraryOrphans();
+    }
+
+    async function fetchLibraryOrphans() {
+        const loadingDiv = document.getElementById('libOrphansLoading');
+        const errorDiv = document.getElementById('libOrphansError');
+        const tableWrap = document.getElementById('libOrphansTableWrap');
+        loadingDiv.style.display = 'block';
+        errorDiv.style.display = 'none';
+        tableWrap.style.display = 'none';
+        try {
+            const result = await authedFetch('/.netlify/functions/library-admin-orphan-topups', { method: 'GET' });
+            const all = result.orphans || [];
+            const open = all.filter(o => !o.handled);
+            document.getElementById('libOrphansBadge').style.display = open.length ? 'inline-block' : 'none';
+            const showHandled = document.getElementById('libOrphansShowHandled').checked;
+            const list = showHandled ? all : open;
+            const tbody = document.getElementById('libOrphansTableBody');
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="color:#718096;">${showHandled ? 'אין רשומות.' : 'אין תשלומים שממתינים לטיפול.'}</td></tr>`;
+            } else {
+                tbody.innerHTML = list.map(o => {
+                    const time = o.receivedAt ? new Date(o.receivedAt).toLocaleString('he-IL') : '-';
+                    const amount = o.amount != null && o.amount !== '' ? '₪' + Number(o.amount).toFixed(2) : '-';
+                    const tx = [o.nedarimTransactionId, o.confirmation ? 'אישור ' + o.confirmation : ''].filter(Boolean).join(' · ') || '-';
+                    const handled = o.handled
+                        ? `<span class="badge-success">טופל</span><br><small>${escapeHtml(new Date(o.handled.at).toLocaleDateString('he-IL'))} ${escapeHtml(o.handled.note || '')}</small>`
+                        : `<button class="history-btn" style="padding:4px 10px;" onclick="markLibraryOrphanHandled('${escapeHtml(o.id)}')">טופל</button>`;
+                    return `<tr><td>${escapeHtml(time)}</td><td>${escapeHtml(o.reason || '-')}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(o.clientName || '-')}</td><td>${escapeHtml(o.zeout || '-')}</td><td>${escapeHtml(o.phone || '-')}</td><td dir="ltr">${escapeHtml(tx)}</td><td>${handled}</td></tr>`;
+                }).join('');
+            }
+            tableWrap.style.display = 'block';
+        } catch (err) {
+            errorDiv.innerText = err.message;
+            errorDiv.style.display = 'block';
+        } finally {
+            loadingDiv.style.display = 'none';
+        }
+    }
+
+    async function markLibraryOrphanHandled(id) {
+        const note = prompt('מה נעשה? (למשל: נטען ידנית 20 ש"ח / לא היה חיוב בנדרים)');
+        if (note === null) return;
+        try {
+            await authedFetch('/.netlify/functions/library-admin-orphan-topups', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, note })
+            });
+            fetchLibraryOrphans();
+        } catch (err) {
+            alert('הסימון נכשל: ' + err.message);
+        }
     }
 
     const LIB_WAITING_STATUS = {

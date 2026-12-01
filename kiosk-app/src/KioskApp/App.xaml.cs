@@ -193,6 +193,15 @@ namespace KioskApp
             };
             _printMonitor.MonitorError += (_, msg) => LogError("PrintMonitorService", new InvalidOperationException(msg));
             _printMonitor.Start();
+            if (!_printMonitor.IsActive)
+            {
+                // אף מעקב לא עלה - אי אפשר לחייב הדפסות, ולכן הן נחסמות (לא יוצאות בחינם)
+                LogError("PrintMonitorService", new InvalidOperationException("אף מעקב הדפסות לא הופעל - ההדפסה חסומה בחיבור הזה"));
+                _printMonitor.StartBlockingFallback();
+                var owner = ActiveWindow();
+                Current.Dispatcher.BeginInvoke(() => KioskMessageDialog.ShowMessage(owner, KioskMessageKind.Error, "ההדפסה אינה זמינה",
+                    "בגלל תקלה זמנית, אי אפשר להדפיס בחיבור הזה. שאר העמדה עובדת כרגיל.\n\nאפשר לנסות להתנתק ולהתחבר שוב. אם התקלה חוזרת - נא לפנות לגבאים."));
+            }
         }
 
         /// <summary>נקרא בניתוק: עבודות הדפסה תקועות מבוטלות ומוחזרות, והמעקב נעצר.</summary>
@@ -218,7 +227,7 @@ namespace KioskApp
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
         /// <summary>כמה זמן עבר מהלחיצה / ההקלדה / תזוזת העכבר האחרונה במחשב</summary>
-        private static TimeSpan IdleTime()
+        internal static TimeSpan IdleTime()
         {
             var info = new LastInputInfo { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<LastInputInfo>() };
             if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
@@ -237,7 +246,7 @@ namespace KioskApp
                     if (minutes <= 0 || _idleDialog != null || _loggingOut || !Session.IsActive) return;
                     if (IdleTime() < TimeSpan.FromMinutes(minutes)) return;
                     LogInfo($"אין פעילות {minutes} דקות - התראה לפני ניתוק");
-                    _idleDialog = new IdleWarningDialog(Session.Config?.IdleWarningSeconds ?? 30);
+                    _idleDialog = new IdleWarningDialog(Session.Config?.IdleWarningSeconds ?? 30, TextEditorWindow.HasText);
                     _idleDialog.Finished += async logout =>
                     {
                         _idleDialog = null;
@@ -291,61 +300,94 @@ namespace KioskApp
         {
             if (_loggingOut || !Session.IsActive) return;
             _loggingOut = true;
+            LogInfo("ניתוק מהחשבון" + (message != null ? " (אוטומטי)" : ""));
+
+            // חיווי מיד בלחיצה - הניתוק יכול לקחת כמה שניות
+            KioskMessageDialog? progress = null;
+            try { progress = KioskMessageDialog.ShowProgress(ActiveWindow(), "מתנתק...", "סוגרים את התוכנות ומנקים. רק רגע..."); }
+            catch (Exception ex) { LogError("ניתוק: הצגת חלון ההמתנה", ex); }
+
+            // כל שלב בנפרד: תקלה בשלב אחד לא עוצרת את הניתוק. החשבון נסגר תמיד (finally).
+            // מעקב ההדפסות נעצר אחרון - אחרי שהתוכנות נסגרו - כדי שאף הדפסה לא תצא בלי חיוב.
             try
             {
-                LogInfo("ניתוק מהחשבון" + (message != null ? " (אוטומטי)" : ""));
-                foreach (var overlay in System.Linq.Enumerable.OfType<OverlayWindow>(Current.Windows))
+                Step("עצירת השומר", () =>
                 {
-                    overlay.StopGuard(); // שהשומר לא "יחזיר" חלונות של תוכנות שנסגרות
-                }
-                await ChargeUsedMinutesAsync();
-                PrintArea.Clear(); // הדפסות שלא הודפסו - נמחקות (עבודות שעצורות בתור מבוטלות)
-                StopSessionServices();
-                await ProcessLauncher.CloseAllTrackedAsync();
-                await WindowGuard.CloseUserAppsAsync(); // גם חלונות שנפתחו בתהליכים אחרים (Launcher)
+                    foreach (var overlay in System.Linq.Enumerable.OfType<OverlayWindow>(Current.Windows))
+                        overlay.StopGuard(); // שהשומר לא "יחזיר" חלונות של תוכנות שנסגרות
+                });
+
+                // חיוב הדקות שלא חויבו - עד 5 שניות, ואז ממשיכים (אם החיוב עוד רץ, הוא יסתיים ברקע)
+                var charge = ChargeUsedMinutesAsync();
+                if (await Task.WhenAny(charge, Task.Delay(TimeSpan.FromSeconds(5))) != charge)
+                    LogInfo("ניתוק: חיוב הדקות לוקח זמן - ממשיכים בניתוק");
+                Step("עצירת החיוב על זמן", () =>
+                {
+                    _usageBilling?.Dispose();
+                    _usageBilling = null;
+                    StopIdleWatch();
+                    _usageReminder?.Stop();
+                    _usageReminder = null;
+                });
+
+                await StepAsync("סגירת התוכנות", () => ProcessLauncher.CloseAllTrackedAsync());
+                await StepAsync("סגירת חלונות התוכנות", () => WindowGuard.CloseUserAppsAsync()); // גם חלונות שנפתחו בתהליכים אחרים (Launcher)
                 // תהליכים של התוכנות המאושרות שנשארו ברקע בלי חלון (למשל באמצע טעינה) - נסגרים,
                 // כדי שלא יישארו פתוחים למשתמש הבא ולא ימנעו הפעלה חדשה
                 foreach (var allowed in Session.Config?.AllowedApps ?? new System.Collections.Generic.List<KioskApp.Core.Models.AllowedApp>())
                 {
-                    try
+                    Step($"סגירת תהליכים של {allowed.DisplayName}", () =>
                     {
                         var n = WindowGuard.KillProcessesFrom(WindowGuard.AppFolderRoot(allowed.ExePath));
                         if (n > 0) LogInfo($"ניתוק: נסגרו {n} תהליכים שנשארו של {allowed.DisplayName}");
-                    }
-                    catch (Exception ex)
-                    {
-                        LogError($"ניתוק: כשל בסגירת תהליכים של {allowed.DisplayName}", ex);
-                    }
+                    });
                 }
+                Step("ניקוי אזור ההדפסות", PrintArea.Clear); // הדפסות שלא הודפסו - נמחקות (עבודות שעצורות בתור מבוטלות)
                 // "תמונה נקייה": תיקיות המצב של התוכנות חוזרות לעותק הנקי (היסטוריה, כרטיסיות, הערות)
                 var appsToReset = Session.Config?.AllowedApps;
-                await Task.Run(() => AppStateReset.ResetAll(appsToReset));
-                WindowGuard.ClearAppSessionState();     // טקסט שתוכנות שמרו + נתוני הדפדפן (נדרים פלוס)
-                WindowGuard.ClearUserFiles();           // קבצים שנשמרו בתיקיות של משתמש הקיוסק (רק במחשב נעול)
-                TextEditorWindow.EndSession();          // הטקסט בעורך נמחק
-                Session.End();
-                OverlayWindow.ResetPosition();
-
-                var login = new LoginWindow();
-                Current.MainWindow = login;
-                login.Show();
-                foreach (var w in System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<Window>(Current.Windows)))
-                {
-                    if (w != login) w.Close();
-                }
-                if (message != null)
-                {
-                    KioskMessageDialog.ShowMessage(login, KioskMessageKind.Info, "החשבון נותק", message);
-                }
-            }
-            catch (Exception ex)
-            {
-                LogError("כשל בניתוק מהחשבון", ex);
+                await StepAsync("איפוס מצב התוכנות", () => Task.Run(() => AppStateReset.ResetAll(appsToReset)));
+                Step("ניקוי מצב התוכנות ונתוני הדפדפן", WindowGuard.ClearAppSessionState);
+                Step("מחיקת קבצי המשתמש", WindowGuard.ClearUserFiles); // רק במחשב נעול
+                Step("ניקוי העורך", TextEditorWindow.EndSession);      // הטקסט בעורך נמחק
             }
             finally
             {
+                Step("עצירת מעקב ההדפסות", StopSessionServices);
+                Step("סגירת החשבון", Session.End);
+                Step("מיקום הלשונית", OverlayWindow.ResetPosition);
+                try
+                {
+                    var login = new LoginWindow();
+                    Current.MainWindow = login;
+                    login.Show();
+                    foreach (var w in System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<Window>(Current.Windows)))
+                    {
+                        if (w != login) { try { w.Close(); } catch (Exception ex) { LogError("ניתוק: סגירת חלון", ex); } }
+                    }
+                    if (message != null)
+                    {
+                        KioskMessageDialog.ShowMessage(login, KioskMessageKind.Info, "החשבון נותק", message);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogError("כשל בהצגת מסך הכניסה אחרי ניתוק", ex);
+                }
+                try { progress?.CloseProgress(); } catch { }
                 _loggingOut = false;
             }
+        }
+
+        private static void Step(string name, Action action)
+        {
+            try { action(); }
+            catch (Exception ex) { LogError("ניתוק: " + name, ex); }
+        }
+
+        private static async Task StepAsync(string name, Func<Task> action)
+        {
+            try { await action(); }
+            catch (Exception ex) { LogError("ניתוק: " + name, ex); }
         }
 
         // כל 10 דקות שימוש - תזכורת לשים לב אם אחרים ממתינים לעמדה

@@ -241,9 +241,7 @@ namespace KioskApp.Views
                 await _webView.EnsureCoreWebView2Async(env);
 
                 var core = _webView.CoreWebView2;
-                core.Settings.AreDevToolsEnabled = false;
-                core.Settings.AreDefaultContextMenusEnabled = false;
-                core.Settings.IsStatusBarEnabled = false;
+                Services.WebViewHardening.Apply(core, Title);
                 core.NavigationStarting += OnNavigationStarting;
                 core.NewWindowRequested += OnNewWindowRequested;
                 core.FrameCreated += (_, e) =>

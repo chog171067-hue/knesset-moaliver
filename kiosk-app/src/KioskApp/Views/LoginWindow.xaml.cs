@@ -475,7 +475,20 @@ namespace KioskApp.Views
 
         private void ResetIfIdle()
         {
-            if (_paymentOpen) return;
+            if (_paymentOpen)
+            {
+                // חלון תשלום / הצטרפות שנשאר פתוח ואף אחד לא נוגע במחשב (בדיקה של כל המחשב, לא רק
+                // של המסך הזה) - נסגר, ונתוני הדפדפן נמחקים. שאר האיפוס קורה בבדיקה הבאה.
+                if (App.IdleTime() < IdleReset) return;
+                App.LogInfo("מסך הכניסה: חלון תשלום נשאר פתוח בלי פעילות - נסגר");
+                foreach (var w in System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<Window>(OwnedWindows)))
+                {
+                    try { w.Close(); } catch (Exception ex) { App.LogError("מסך הכניסה: סגירת חלון", ex); }
+                }
+                try { Services.WindowGuard.ClearKioskBrowserData(); } catch (Exception ex) { App.LogError("מסך הכניסה: מחיקת נתוני הדפדפן", ex); }
+                _lastActivity = DateTime.MinValue;
+                return;
+            }
             if (IdentifyPanel.Visibility == Visibility.Visible && UsernameBox.Text.Length == 0) return;
             if (ChangePasswordPanel.Visibility == Visibility.Visible) return; // באמצע החלפת סיסמה זמנית
             if (DateTime.Now - _lastActivity < IdleReset) return;
