@@ -46,7 +46,11 @@ const DEFAULT_CONFIG = {
   memberKevaMinAmount: 100,
   memberKevaMinPayments: 12,
   // חיוב על זמן שימוש בעמדה (לא לחברי קהילה): לדקה, נגבה בסוף כל 10 דקות
-  usagePricePerMinute: 0.2,
+  usagePricePerMinute: 0.05,
+  // השעות שבהן השימוש בתשלום (לא לחברי קהילה), שעון ישראל. "16:00" עד "01:00" = עובר את חצות.
+  // בשאר השעות - חינם לכולם
+  usagePaidFrom: '16:00',
+  usagePaidTo: '01:00',
   // ניתוק אחרי זמן בלי פעילות (מקלדת/עכבר): אחרי idleLogoutMinutes דקות מופיעה התראה, ואם לא
   // לוחצים "הישאר" תוך idleWarningSeconds שניות - החשבון מתנתק. 0 דקות = כבוי
   idleLogoutMinutes: 2,
@@ -743,13 +747,41 @@ async function chargeForPrint(event, { userId, pages, title }) {
 // חיוב על זמן שימוש בעמדה: העמדה מבקשת חיוב בסוף כל 10 דקות (או על הדקות שנותרו
 // כשהיתרה נגמרת והחשבון מתנתק). העלות = דקות × תעריף לדקה, ולעולם לא יותר מהיתרה
 // (היתרה לא יורדת מתחת ל-0). חבר קהילה (isMember, נבדק בפונקציה) - לא מחויב.
+// האם השעה (שעון ישראל) בתוך שעות התשלום. graceMinutes - כמה דקות אחרי סוף הטווח עוד מקבלים
+// חיוב (החיוב על 10 דקות נשלח בסופן - כלומר קצת אחרי הדקות עצמן)
+function minutesOfDayInIsrael(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date);
+  const get = t => Number((parts.find(x => x.type === t) || {}).value || 0);
+  return get('hour') * 60 + get('minute');
+}
+
+function parseHhMm(value, fallback) {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(value || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
+}
+
+function isUsagePaidTime(config, date = new Date(), graceMinutes = 0) {
+  const from = parseHhMm(config.usagePaidFrom, 16 * 60);
+  const to = parseHhMm(config.usagePaidTo, 60);
+  if (from === to) return true; // אותה שעה = כל היממה בתשלום
+  const inRange = t => (from < to ? t >= from && t < to : t >= from || t < to);
+  const now = minutesOfDayInIsrael(date);
+  for (let back = 0; back <= graceMinutes; back++) {
+    if (inRange((now - back + 1440) % 1440)) return true;
+  }
+  return false;
+}
+
 async function chargeForUsage(event, { userId, minutes, isMember }) {
   const numericMinutes = Number(minutes);
   if (!Number.isInteger(numericMinutes) || numericMinutes <= 0 || numericMinutes > USAGE_BLOCK_MINUTES) {
     throw new Error('מספר דקות לא תקין');
   }
   const config = await getConfig(event);
-  const price = Number(config.usagePricePerMinute) || 0;
+  // מחוץ לשעות התשלום (כולל 15 דקות חסד אחרי הסוף - החיוב נשלח בסוף כל 10 דקות) - בלי חיוב
+  const paidTime = isUsagePaidTime(config, new Date(), USAGE_BLOCK_MINUTES + 5);
+  const price = paidTime ? (Number(config.usagePricePerMinute) || 0) : 0;
 
   const store = getKioskStore(event);
   let cost = 0;
@@ -880,6 +912,11 @@ async function updateConfig(event, patch) {
     const n = Number(patch.memberKevaMinPayments);
     if (!Number.isInteger(n) || n < 0) throw new Error('מספר התשלומים המינימלי חייב להיות מספר שלם לא שלילי');
   }
+  for (const key of ['usagePaidFrom', 'usagePaidTo']) {
+    if (patch[key] !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(patch[key]))) {
+      throw new Error('שעת תחילה / סיום של שעות התשלום חייבת להיות בפורמט 16:00');
+    }
+  }
   if (patch.usagePricePerMinute !== undefined) {
     const p = Number(patch.usagePricePerMinute);
     if (!Number.isFinite(p) || p < 0) throw new Error('תעריף השימוש לדקה חייב להיות מספר לא שלילי');
@@ -905,6 +942,8 @@ async function updateConfig(event, patch) {
     if (patch.idleLogoutMinutes !== undefined) config.idleLogoutMinutes = Number(patch.idleLogoutMinutes);
     if (patch.idleWarningSeconds !== undefined) config.idleWarningSeconds = Number(patch.idleWarningSeconds);
     if (patch.usagePricePerMinute !== undefined) config.usagePricePerMinute = Number(patch.usagePricePerMinute);
+    if (patch.usagePaidFrom !== undefined) config.usagePaidFrom = String(patch.usagePaidFrom);
+    if (patch.usagePaidTo !== undefined) config.usagePaidTo = String(patch.usagePaidTo);
     if (patch.kevaChargeStrict !== undefined) config.kevaChargeStrict = !!patch.kevaChargeStrict;
     config.updatedAt = new Date().toISOString();
     return { ...DEFAULT_CONFIG, ...config };
@@ -2004,6 +2043,7 @@ async function markSentFilePrinted(event, { userId, id }) {
 }
 
 module.exports = {
+  isUsagePaidTime,
   createSentFile,
   listSentFilesForAdmin,
   deleteSentFile,

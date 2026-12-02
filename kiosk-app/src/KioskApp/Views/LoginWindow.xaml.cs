@@ -142,13 +142,21 @@ namespace KioskApp.Views
                         ? $"{config.PricePerPage * 100:0} אג' לעמוד"
                         : $"{config.PricePerPage:0.##} ₪ לעמוד";
                 }
+                // פתיחת חשבון - לפי הסכום בדף הניהול
+                if (config.SignupAmount > 0) SignupPriceText.Text = $"{config.SignupAmount:0.##} ₪";
                 if (config.UsagePricePerMinute > 0)
                 {
-                    UsagePriceText.Text = $"{config.UsagePricePerMinute * 10:0.##} ₪ ל-10 דקות";
+                    UsagePriceText.Text = $"{config.UsagePricePerMinute * 10:0.##} שקל ל-10 דקות";
+                    var allDay = config.UsagePaidFrom == config.UsagePaidTo;
+                    UsageHoursText.Text = allDay ? "כל שעות היממה" : $"{config.UsagePaidFrom} - {config.UsagePaidTo}";
+                    UsageFreeHoursText.Visibility = allDay ? Visibility.Collapsed : Visibility.Visible;
+                    UsagePaidPanel.Visibility = Visibility.Visible;
+                    UsageFreeText.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
-                    UsagePriceText.Text = "חינם";
+                    UsagePaidPanel.Visibility = Visibility.Collapsed;
+                    UsageFreeText.Visibility = Visibility.Visible;
                 }
                 if (!string.IsNullOrWhiteSpace(config.PasswordResetPhone))
                 {
