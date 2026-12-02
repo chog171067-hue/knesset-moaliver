@@ -148,7 +148,7 @@ namespace KioskApp.Views
                 {
                     UsagePriceText.Text = $"{config.UsagePricePerMinute * 10:0.##} שקל ל-10 דקות";
                     var allDay = config.UsagePaidFrom == config.UsagePaidTo;
-                    UsageHoursText.Text = allDay ? "כל שעות היממה" : $"{config.UsagePaidFrom} - {config.UsagePaidTo}";
+                    UsageHoursText.Text = allDay ? "כל שעות היממה" : $"{config.UsagePaidFrom} עד {config.UsagePaidTo}";
                     UsageFreeHoursText.Visibility = allDay ? Visibility.Collapsed : Visibility.Visible;
                     UsagePaidPanel.Visibility = Visibility.Visible;
                     UsageFreeText.Visibility = Visibility.Collapsed;

@@ -109,9 +109,10 @@
                     <StackPanel x:Name="UsagePaidPanel">
                         <TextBlock Text="בין השעות" FontSize="15" Foreground="{StaticResource KioskSecondaryTextBrush}"
                                    HorizontalAlignment="Center" />
-                        <TextBlock x:Name="UsageHoursText" Text="16:00 - 01:00" FontSize="22" FontWeight="Bold"
+                        <!-- מימין לשמאל: שעת ההתחלה מימין ("16:00 עד 00:00") -->
+                        <TextBlock x:Name="UsageHoursText" Text="16:00 עד 01:00" FontSize="22" FontWeight="Bold"
                                    Foreground="{StaticResource KioskAccentBrush}" HorizontalAlignment="Center"
-                                   FlowDirection="LeftToRight" Margin="0,2,0,4" />
+                                   Margin="0,2,0,4" />
                         <TextBlock Text="השימוש כרוך בתשלום" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
                         <TextBlock x:Name="UsagePriceText" Text="0.5 שקל ל-10 דקות" FontSize="16" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" />
