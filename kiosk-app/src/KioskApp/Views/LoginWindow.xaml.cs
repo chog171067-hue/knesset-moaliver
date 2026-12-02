@@ -142,6 +142,8 @@ namespace KioskApp.Views
                         ? $"{config.PricePerPage * 100:0} אג' לעמוד"
                         : $"{config.PricePerPage:0.##} ₪ לעמוד";
                 }
+                // פתיחת חשבון - לפי הסכום בדף הניהול
+                if (config.SignupAmount > 0) SignupPriceText.Text = $"{config.SignupAmount:0.##} ₪";
                 if (config.UsagePricePerMinute > 0)
                 {
                     UsagePriceText.Text = $"{config.UsagePricePerMinute * 10:0.##} שקל ל-10 דקות";

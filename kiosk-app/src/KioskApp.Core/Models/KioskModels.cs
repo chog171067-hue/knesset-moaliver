@@ -62,6 +62,8 @@ namespace KioskApp.Core.Models
         public string PasswordResetPhone { get; set; } = "";
         /// <summary>תעריף שימוש לדקה (לא לחברי קהילה). 0 = בלי חיוב על זמן</summary>
         public decimal UsagePricePerMinute { get; set; }
+        /// <summary>ההטענה הראשונה בפתיחת חשבון (נקבעת בדף הניהול)</summary>
+        public decimal SignupAmount { get; set; }
         /// <summary>שעות התשלום על זמן שימוש ("16:00" עד "01:00" - עובר את חצות). בשאר השעות חינם</summary>
         public string UsagePaidFrom { get; set; } = "16:00";
         public string UsagePaidTo { get; set; } = "01:00";

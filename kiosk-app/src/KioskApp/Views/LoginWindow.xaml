@@ -96,7 +96,7 @@
                 </Border>
                 <StackPanel Margin="20,14,20,16">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="10 ₪" FontSize="17" FontWeight="Bold"
+                        <TextBlock x:Name="SignupPriceText" DockPanel.Dock="Right" Text="10 ₪" FontSize="17" FontWeight="Bold"
                                    Foreground="{StaticResource KioskAccentBrush}" />
                         <TextBlock Text="פתיחת חשבון" FontSize="17" FontWeight="SemiBold" />
                     </DockPanel>
