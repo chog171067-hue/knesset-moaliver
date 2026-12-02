@@ -62,6 +62,21 @@ namespace KioskApp.Core.Models
         public string PasswordResetPhone { get; set; } = "";
         /// <summary>תעריף שימוש לדקה (לא לחברי קהילה). 0 = בלי חיוב על זמן</summary>
         public decimal UsagePricePerMinute { get; set; }
+        /// <summary>שעות התשלום על זמן שימוש ("16:00" עד "01:00" - עובר את חצות). בשאר השעות חינם</summary>
+        public string UsagePaidFrom { get; set; } = "16:00";
+        public string UsagePaidTo { get; set; } = "01:00";
+
+        /// <summary>האם השעה בתוך שעות התשלום (שעון המחשב). אותה שעה בשני הצדדים = כל היממה</summary>
+        public bool IsUsagePaidTime(DateTime time)
+        {
+            static int Parse(string? v, int fallback) =>
+                TimeSpan.TryParse(v, out var t) ? (int)t.TotalMinutes : fallback;
+            var from = Parse(UsagePaidFrom, 16 * 60);
+            var to = Parse(UsagePaidTo, 60);
+            if (from == to) return true;
+            var now = time.Hour * 60 + time.Minute;
+            return from < to ? now >= from && now < to : now >= from || now < to;
+        }
         /// <summary>ניתוק אחרי כמה דקות בלי פעילות (0 = כבוי)</summary>
         public double IdleLogoutMinutes { get; set; } = 2;
         /// <summary>כמה שניות ההתראה מוצגת לפני הניתוק</summary>

@@ -584,8 +584,10 @@
                     <div class="form-grid">
                         <div class="field"><label>סכום ההטענה הראשונה (₪)</label><input type="number" step="1" min="1" id="libSignupAmount"></div>
                         <div class="field"><label>תעריף שימוש לדקה (₪) - חברי קהילה בחינם</label><input type="number" step="0.01" min="0" id="libUsagePricePerMinute"></div>
+                        <div class="field"><label>שעות התשלום - מהשעה</label><input type="time" id="libUsagePaidFrom"></div>
+                        <div class="field"><label>שעות התשלום - עד השעה</label><input type="time" id="libUsagePaidTo"></div>
                     </div>
-                    <p class="panel-desc">החיוב על זמן שימוש מתבצע כל 10 דקות (בסוף כל 10 דקות). 0 = בלי חיוב על זמן.</p>
+                    <p class="panel-desc">החיוב על זמן שימוש מתבצע כל 10 דקות (בסוף כל 10 דקות), רק בשעות התשלום (שעון ישראל; "16:00" עד "01:00" עובר את חצות). בשאר השעות - חינם לכולם. 0 = בלי חיוב על זמן.</p>
                     <div class="form-grid">
                         <div class="field"><label>ניתוק אחרי דקות בלי פעילות (0 = כבוי)</label><input type="number" step="1" min="0" max="240" id="libIdleLogoutMinutes"></div>
                         <div class="field"><label>שניות התראה לפני הניתוק</label><input type="number" step="1" min="5" max="300" id="libIdleWarningSeconds"></div>
@@ -2534,7 +2536,9 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             document.getElementById('libTextEditorEnabled').checked = !!result.config.textEditorEnabled;
             document.getElementById('libPasswordResetPhone').value = result.config.passwordResetPhone || '';
             document.getElementById('libSignupAmount').value = result.config.signupAmount != null ? result.config.signupAmount : 10;
-            document.getElementById('libUsagePricePerMinute').value = result.config.usagePricePerMinute != null ? result.config.usagePricePerMinute : 0.2;
+            document.getElementById('libUsagePricePerMinute').value = result.config.usagePricePerMinute != null ? result.config.usagePricePerMinute : 0.05;
+            document.getElementById('libUsagePaidFrom').value = result.config.usagePaidFrom || '16:00';
+            document.getElementById('libUsagePaidTo').value = result.config.usagePaidTo || '01:00';
             document.getElementById('libIdleLogoutMinutes').value = result.config.idleLogoutMinutes != null ? result.config.idleLogoutMinutes : 2;
             document.getElementById('libIdleWarningSeconds').value = result.config.idleWarningSeconds != null ? result.config.idleWarningSeconds : 30;
             document.getElementById('libKevaChargeStrict').checked = !!result.config.kevaChargeStrict;
@@ -2586,6 +2590,8 @@ if (!/^[0-9]{5,9}$/.test(username)) {
                 body: JSON.stringify({
                     signupAmount: amount,
                     usagePricePerMinute: Number(document.getElementById('libUsagePricePerMinute').value),
+                    usagePaidFrom: document.getElementById('libUsagePaidFrom').value,
+                    usagePaidTo: document.getElementById('libUsagePaidTo').value,
                     idleLogoutMinutes: Number(document.getElementById('libIdleLogoutMinutes').value),
                     idleWarningSeconds: Number(document.getElementById('libIdleWarningSeconds').value),
                     kevaChargeStrict: document.getElementById('libKevaChargeStrict').checked,

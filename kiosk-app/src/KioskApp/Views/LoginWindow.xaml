@@ -105,16 +105,25 @@
 
                     <Border Height="1" Background="{StaticResource KioskBorderBrush}" Margin="0,12" />
 
-                    <DockPanel>
-                        <TextBlock x:Name="UsagePriceText" DockPanel.Dock="Right" Text="2 ₪ ל-10 דקות" FontSize="17" FontWeight="Bold"
-                                   Foreground="{StaticResource KioskAccentBrush}" />
-                        <TextBlock Text="שימוש" FontSize="17" FontWeight="SemiBold" />
-                    </DockPanel>
-                    <DockPanel Margin="0,6,0,0">
-                        <TextBlock DockPanel.Dock="Right" Text="חינם" FontSize="17" FontWeight="Bold"
-                                   Foreground="{StaticResource KioskSuccessBrush}" />
-                        <TextBlock Text="לחברי הקהילה" FontSize="17" FontWeight="SemiBold" />
-                    </DockPanel>
+                    <!-- שימוש: בתשלום רק בשעות שנקבעו בדף הניהול (לחברי הקהילה - חינם), בשאר השעות חינם לכולם -->
+                    <StackPanel x:Name="UsagePaidPanel">
+                        <TextBlock Text="בין השעות" FontSize="15" Foreground="{StaticResource KioskSecondaryTextBrush}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock x:Name="UsageHoursText" Text="16:00 - 01:00" FontSize="22" FontWeight="Bold"
+                                   Foreground="{StaticResource KioskAccentBrush}" HorizontalAlignment="Center"
+                                   FlowDirection="LeftToRight" Margin="0,2,0,4" />
+                        <TextBlock Text="השימוש כרוך בתשלום" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="UsagePriceText" Text="0.5 שקל ל-10 דקות" FontSize="16" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" />
+                        <Border Background="#EEF2E6" CornerRadius="10" Padding="8,5" Margin="0,8">
+                            <TextBlock Text="לחברי הקהילה - ללא תשלום" FontSize="17" FontWeight="Bold"
+                                       Foreground="{StaticResource KioskSuccessBrush}" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="UsageFreeHoursText" Text="בשאר שעות היממה&#x0a;השימוש לא כרוך כלל בתשלום" FontSize="14"
+                                   Foreground="{StaticResource KioskMutedBrush}" TextAlignment="Center" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="UsageFreeText" Text="השימוש בעמדה - ללא תשלום" FontSize="17" FontWeight="SemiBold"
+                               Foreground="{StaticResource KioskSuccessBrush}" HorizontalAlignment="Center" Visibility="Collapsed" />
 
                     <Border Height="1" Background="{StaticResource KioskBorderBrush}" Margin="0,12" />
 

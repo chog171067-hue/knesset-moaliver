@@ -6,9 +6,11 @@ using KioskApp.Views;
 namespace KioskApp.Services
 {
     /// <summary>
-    /// חיוב על זמן שימוש בעמדה (לא לחברי קהילה):
-    /// - כל 10 דקות מתחילת החיבור - חיוב על 10 הדקות שעברו (רק אחרי שעברו בפועל).
-    ///   העלות לפי התעריף לדקה מדף הניהול (ברירת מחדל 0.20 ₪ לדקה = 2 ₪ ל-10 דקות).
+    /// חיוב על זמן שימוש בעמדה (לא לחברי קהילה), רק בשעות התשלום שבדף הניהול (למשל 16:00-01:00);
+    /// בשאר השעות - חינם לכולם, והזמן לא נספר:
+    /// - כל 10 דקות שימוש בשעות התשלום - חיוב על 10 הדקות שעברו (רק אחרי שעברו בפועל).
+    ///   העלות לפי התעריף לדקה מדף הניהול (0.05 ₪ לדקה = 0.5 ₪ ל-10 דקות).
+    /// - מי שמחובר כשמתחילות שעות התשלום - הודעה "החל מהשעה 16:00 השימוש כרוך בתשלום...".
     /// - בתחילת כל 10 דקות: אם היתרה לא מספיקה ל-10 דקות נוספות - חלון "יתרה נמוכה" עם
     ///   מספר הדקות שנותרו וכפתור "להטענה". לא הוטען - בסוף הדקות האלה חיוב עליהן וניתוק.
     /// - בכניסה בלי יתרה בכלל - "אין יתרה מספיקה בארנק" + "לטעינה" (או ניתוק).
@@ -19,7 +21,10 @@ namespace KioskApp.Services
         private const int BlockMinutes = 10;
 
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
-        private DateTime _blockStart = DateTime.Now;
+        // זמן השימוש בשעות התשלום שעוד לא חויב (נספר רק כשהשעה בתוך שעות התשלום)
+        private TimeSpan _unbilled = TimeSpan.Zero;
+        private DateTime _lastTick = DateTime.Now;
+        private bool? _wasPaidTime;
         private bool _warnedThisBlock;
         private bool _busy;
         private bool _checkedAtLogin;
@@ -44,34 +49,75 @@ namespace KioskApp.Services
         /// <summary>חיוב חל רק כשיש תעריף, ורק אחרי שנבדק שהמשתמש אינו חבר קהילה</summary>
         private static bool Applies => Price > 0 && App.Session.IsCommunityMember == false;
 
+        private static bool IsPaidTime(DateTime time) => App.Session.Config?.IsUsagePaidTime(time) ?? false;
+
+        /// <summary>סופר את הזמן שעבר מהסבב הקודם - רק אם הוא בשעות התשלום</summary>
+        private void AccumulatePaidTime()
+        {
+            var now = DateTime.Now;
+            var delta = now - _lastTick;
+            _lastTick = now;
+            if (delta < TimeSpan.Zero || delta > TimeSpan.FromMinutes(2)) delta = TimeSpan.Zero; // שינוי שעון / שינה
+            if (IsPaidTime(now)) _unbilled += delta;
+        }
+
         private async Task TickAsync()
         {
-            if (_busy || _disposed || !App.Session.IsActive || !Applies) return;
+            if (_busy || _disposed || !App.Session.IsActive || !Applies) { _lastTick = DateTime.Now; return; }
             var user = App.Session.CurrentUser!;
             _busy = true;
             try
             {
-                // כניסה בלי יתרה לדקת שימוש אחת לפחות
-                if (!_checkedAtLogin)
+                AccumulatePaidTime();
+                var paidNow = IsPaidTime(DateTime.Now);
+
+                // נכנסו עכשיו לשעות התשלום (המשתמש היה מחובר לפני כן) - הודעה פעם אחת
+                if (paidNow && _wasPaidTime == false)
+                {
+                    _wasPaidTime = true;
+                    var cfg = App.Session.Config!;
+                    KioskMessageDialog.ShowMessage(App.ActiveWindow(), KioskMessageKind.Info, "שים לב",
+                        $"החל מהשעה {cfg.UsagePaidFrom} השימוש כרוך בתשלום של {Price * BlockMinutes:0.##} שקל ל-{BlockMinutes} דקות.");
+                    if (_disposed || !App.Session.IsActive) return;
+                }
+                // נגמרו עכשיו שעות התשלום - חיוב על הדקות השלמות שנצברו עד עכשיו, ומכאן חינם
+                if (!paidNow && _wasPaidTime == true)
+                {
+                    var minutes = Math.Min(BlockMinutes, (int)Math.Floor(_unbilled.TotalMinutes));
+                    _unbilled = TimeSpan.Zero;
+                    if (minutes >= 1)
+                    {
+                        var balance = await App.ApiClient.ChargeUsageAsync(user.Id, minutes);
+                        App.Session.UpdateBalance(balance);
+                        App.LogInfo($"חיוב זמן שימוש בסוף שעות התשלום: {minutes} דקות, יתרה {balance:0.00}");
+                    }
+                }
+                _wasPaidTime = paidNow;
+                // מחוץ לשעות התשלום - חינם: בלי חיובים, בלי בדיקות יתרה ובלי התראות
+                if (!paidNow) return;
+
+                // כניסה בשעות התשלום בלי יתרה לדקת שימוש אחת לפחות
+                if (!_checkedAtLogin && paidNow)
                 {
                     _checkedAtLogin = true;
                     if (AffordableMinutes(user.Balance) == 0)
                     {
                         if (!AskForTopupAtLogin()) { await LogoutAsync(null); return; }
-                        _blockStart = DateTime.Now; // החיוב מתחיל מרגע שיש יתרה
+                        _unbilled = TimeSpan.Zero; // החיוב מתחיל מרגע שיש יתרה
+                        _lastTick = DateTime.Now;
                     }
                 }
 
-                // עברו 10 דקות - חיוב עליהן
-                if (DateTime.Now - _blockStart >= TimeSpan.FromMinutes(BlockMinutes))
+                // עברו 10 דקות בתשלום - חיוב עליהן
+                if (_unbilled >= TimeSpan.FromMinutes(BlockMinutes))
                 {
                     var balance = await App.ApiClient.ChargeUsageAsync(user.Id, BlockMinutes);
                     App.Session.UpdateBalance(balance);
                     App.LogInfo($"חיוב זמן שימוש: {BlockMinutes} דקות, יתרה {balance:0.00}");
-                    _blockStart = _blockStart.AddMinutes(BlockMinutes);
+                    _unbilled -= TimeSpan.FromMinutes(BlockMinutes);
                     _warnedThisBlock = false;
                 }
-                if (_disposed || !App.Session.IsActive) return;
+                if (_disposed || !App.Session.IsActive || !paidNow) return;
 
                 var affordable = AffordableMinutes(App.Session.CurrentUser!.Balance);
                 if (affordable >= BlockMinutes)
@@ -80,7 +126,7 @@ namespace KioskApp.Services
                     return;
                 }
 
-                var usedInBlock = (int)Math.Floor((DateTime.Now - _blockStart).TotalMinutes);
+                var usedInBlock = (int)Math.Floor(_unbilled.TotalMinutes);
                 if (usedInBlock >= affordable)
                 {
                     // נגמר הזמן שהיתרה מספיקה לו: חיוב על הדקות האלה וניתוק
@@ -124,11 +170,12 @@ namespace KioskApp.Services
         {
             // סבב חיוב שרץ ברגע זה - מחכים שיסתיים, שלא יהיה חיוב כפול
             for (var i = 0; i < 50 && _busy; i++) await Task.Delay(100);
-            if (_disposed || !_checkedAtLogin || !App.Session.IsActive || !Applies) return;
+            if (_disposed || !App.Session.IsActive || !Applies) return;
+            AccumulatePaidTime();
             _disposed = true; // מכאן - בלי חיובים נוספים בחיבור הזה
             _timer.Stop();
 
-            var minutes = (int)Math.Floor((DateTime.Now - _blockStart).TotalMinutes);
+            var minutes = (int)Math.Floor(_unbilled.TotalMinutes);
             if (minutes > BlockMinutes) minutes = BlockMinutes;
             if (minutes < 1) return;
             var user = App.Session.CurrentUser!;
