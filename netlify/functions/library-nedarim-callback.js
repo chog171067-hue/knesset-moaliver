@@ -5,7 +5,10 @@
 // 1. ההודעה הגיעה מכתובת IP של נדרים פלוס, ואם יש בה חתימת HMAC - החתימה תקינה.
 // 2. Status = OK. ה-CallBack נשלח על כל ניסיון, גם שנכשל ("OK = חיוב, כל דבר אחר = לא חויב").
 // 3. האסימון (Param1) מוכר, ושייך לתשלום באייפרם.
-// 4. TransactionId = מזהה העסקה שהשרת שלנו הקים לאותו אסימון (CreateTransaction).
+// 4. מזהה העסקה: לפי התיעוד, TransactionId = המזהה שהשרת שלנו הקים (CreateTransaction). בפועל
+//    התקבלו הודעות תשלום אמיתיות שבהן הוא לא תאם - ולכן אי-התאמה נרשמת ביומן בלבד ולא חוסמת
+//    זיכוי (האסימון הוא סוד אקראי שנשלח רק לנדרים ולעמדה, ההודעה מכתובת IP של נדרים, והסכום
+//    והמוסד נבדקים).
 // 5. הסכום תואם לסכום שהתבקש, במוסד שלנו, בשקלים.
 // אי-התאמה - בלי זיכוי, ונשמר לטיפול ידני (orphan-topups.json).
 const { isFromNedarim } = require('./lib/nedarim-security');
@@ -30,8 +33,6 @@ function sameAmount(a, b) {
 function mismatchReason(data, entry) {
   if (!entry) return 'אסימון תשלום לא מוכר';
   if ((entry.channel || 'iframe') !== 'iframe') return 'האסימון אינו של תשלום באייפרם';
-  if (!entry.nedarimCreateId) return 'לתשלום הממתין לא נשמר מזהה עסקה בנדרים - לא ניתן לאמת';
-  if (String(data.TransactionId || '').trim() !== String(entry.nedarimCreateId)) return 'מזהה העסקה אינו תואם לעסקה שהוקמה';
   if (!sameAmount(data.Amount, entry.amount)) return `הסכום (${data.Amount}) אינו תואם לסכום שהתבקש (${entry.amount})`;
   const mosad = String(process.env.LIBRARY_NEDARIM_MOSAD || '').trim();
   const reportedMosad = String(data.MosadNumber || '').trim();
@@ -109,6 +110,14 @@ exports.handler = async function (event) {
 
   try {
     const entry = await getPendingTopupEntry(event, token);
+    // מזהה העסקה - לאבחון בלבד (ראו למעלה, סעיף 4)
+    if (entry) {
+      const created = String(entry.nedarimCreateId || '');
+      const ids = [String(data.TransactionId || '').trim(), String(data.ID || '').trim()];
+      if (!created || !ids.includes(created)) {
+        console.warn(`[library-nedarim-callback] מזהה העסקה לא תאם (זוכה בכל זאת): הוקם=${created || '-'} TransactionId=${ids[0] || '-'} ID=${ids[1] || '-'}`);
+      }
+    }
     const reason = mismatchReason(data, entry);
     if (reason) {
       console.warn(`[library-nedarim-callback] לא זוכה: ${reason}`);
