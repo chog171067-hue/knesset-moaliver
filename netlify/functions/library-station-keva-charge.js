@@ -152,7 +152,10 @@ async function runCharge(event, keva, pending, started) {
       lastNum: result.LastNum || keva.last4,
       raw: result
     });
-    return { success: true, amount: pending.amount, alreadyCredited: !!done.duplicate };
+    return {
+    success: true, amount: pending.amount, alreadyCredited: !!done.duplicate,
+    balance: done.user && typeof done.user.balance === 'number' ? done.user.balance : null
+  };
   } catch (err) {
     console.error('[keva-charge] charged but crediting failed:', err.message);
     await recordOrphanTopup(event, {
@@ -284,8 +287,11 @@ exports.handler = async function (event) {
       const pending = await reserveKevaCharge(event, { userId, amount, kevaId: keva.kevaId });
       const outcome = await runCharge(event, keva, pending, started);
       if (outcome.success) {
-        const fresh = await getUserById(event, userId);
-        outcome.balance = fresh ? fresh.balance : null;
+        // היתרה מהכתיבה עצמה (קריאה חוזרת עלולה להחזיר יתרה ישנה מהמטמון - לפני ההטענה)
+        if (outcome.balance == null) {
+          const fresh = await getUserById(event, userId);
+          outcome.balance = fresh ? fresh.balance : null;
+        }
       }
       return reply(200, outcome);
     }

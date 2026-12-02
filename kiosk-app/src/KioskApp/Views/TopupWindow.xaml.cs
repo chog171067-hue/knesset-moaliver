@@ -506,7 +506,10 @@ namespace KioskApp.Views
             if (result.Success)
             {
                 _keva.ChargedToday += result.Amount;
-                var newBalance = result.Balance ?? App.Session.CurrentUser!.Balance + result.Amount;
+                // היתרה מהשרת; אם משום מה היא לא כוללת את ההטענה הזו (נקראה לפני העדכון) -
+                // היתרה הקודמת + הסכום שנטען
+                var expected = App.Session.CurrentUser!.Balance + result.Amount;
+                var newBalance = result.Balance is decimal b && b >= expected - 0.01m ? b : expected;
                 App.Session.UpdateBalance(newBalance);
                 App.LogInfo($"חיוב מהוראת קבע: {result.Amount} ₪ נטענו");
                 await KioskMessageDialog.ShowTimedAsync(this, KioskMessageKind.Success,
