@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>זמני תפילות חנוכה - בית הכנסת מוהליבר</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <script>
+        // הדף פעיל עד סוף 11/12/2026 (שעון ישראל). אחרי זה מעבירים לזמני ימות החול הרגילים.
+        if (Date.now() >= Date.parse('2026-12-11T22:00:00Z')) location.replace('yemothachol.html');
+    </script>
+    <link rel="stylesheet" href="assets/header.css?v=4">
+    <style>
+        body { background-image: url('background.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-color: rgba(245, 245, 220, 0.85); background-blend-mode: overlay; font-family: 'Segoe UI', sans-serif; min-height: 100vh; margin: 0; padding: 0; box-sizing: border-box; text-align: center; }
+        .page-content { width: 100%; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        h1 { color: #800020; margin-bottom: 1.5rem; font-size: 2.5rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); }
+
+        .chanuka-buttons { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 2rem; }
+        .chanuka-btn { min-width: 240px; padding: 18px 28px; border: 2px solid #000080; color: #000080; background: white; border-radius: 12px; font-size: 1.3rem; font-weight: bold; font-family: inherit; cursor: pointer; transition: 0.2s; box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
+        .chanuka-btn:hover { background: #000080; color: #F5F5DC; }
+        .chanuka-btn.active { background: #000080; color: #F5F5DC; }
+
+        .schedule-view { scroll-margin-top: 90px; display: none; width: 100%; max-width: 760px; flex-direction: column; align-items: center; gap: 20px; }
+        .schedule-view.active { display: flex; }
+        .schedule-view a { display: block; width: 100%; }
+        .schedule-view img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); background: white; }
+
+        .back-link { display: inline-block; margin-top: 2rem; padding: 10px 20px; border: 2px solid #000080; color: #000080; border-radius: 6px; font-weight: bold; text-decoration: none; background: white; }
+        .back-link:hover { background: #000080; color: #F5F5DC; }
+
+        @media (max-width: 600px) {
+            h1 { font-size: 1.9rem; }
+            .chanuka-btn { width: 100%; min-width: 0; font-size: 1.15rem; }
+            .page-content { padding: 14px 10px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="site-header"></div>
+<script src="assets/header.js?v=11"></script>
+
+<div class="page-content">
+    <h1>זמני תפילות חנוכה</h1>
+
+    <div class="chanuka-buttons">
+        <button type="button" class="chanuka-btn" data-view="shabbat">שבת וישב - חנוכה</button>
+        <button type="button" class="chanuka-btn" data-view="chol">ימי החנוכה</button>
+    </div>
+
+    <div class="schedule-view" id="view-shabbat">
+        <a href="assets/images/chanuka/shabbat-vayeshev.png" target="_blank" rel="noopener">
+            <img src="assets/images/chanuka/shabbat-vayeshev.png" alt="זמני התפילות שבת פרשת וישב - חנוכה" loading="lazy">
+        </a>
+    </div>
+
+    <div class="schedule-view" id="view-chol">
+        <a href="assets/images/chanuka/chol-shacharit.png" target="_blank" rel="noopener">
+            <img src="assets/images/chanuka/chol-shacharit.png" alt="שחרית - ימי החנוכה" loading="lazy">
+        </a>
+        <a href="assets/images/chanuka/chol-mincha.png" target="_blank" rel="noopener">
+            <img src="assets/images/chanuka/chol-mincha.png" alt="מנחה - ימי החנוכה" loading="lazy">
+        </a>
+        <a href="assets/images/chanuka/chol-maariv.png" target="_blank" rel="noopener">
+            <img src="assets/images/chanuka/chol-maariv.png" alt="מעריב - ימי החנוכה" loading="lazy">
+        </a>
+    </div>
+
+    <a href="index.html" class="back-link">חזרה לדף הבית</a>
+</div>
+
+<script>
+    (function () {
+        var buttons = document.querySelectorAll('.chanuka-btn');
+
+        function show(view, scroll) {
+            buttons.forEach(function (b) { b.classList.toggle('active', b.dataset.view === view); });
+            document.querySelectorAll('.schedule-view').forEach(function (v) {
+                v.classList.toggle('active', v.id === 'view-' + view);
+            });
+            var target = document.getElementById('view-' + view);
+            if (scroll && target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        buttons.forEach(function (b) {
+            b.addEventListener('click', function () {
+                history.replaceState(null, '', '#' + b.dataset.view);
+                show(b.dataset.view, true);
+            });
+        });
+
+        // קישור ישיר: chanuka.html#shabbat או chanuka.html#chol
+        var initial = location.hash.replace('#', '');
+        if (initial === 'shabbat' || initial === 'chol') show(initial, false);
+    })();
+</script>
+
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script src="assets/auth-widget.js?v=3"></script>
+</body>
+</html>
