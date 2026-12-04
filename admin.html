@@ -593,6 +593,11 @@
                         <div class="field"><label>שניות התראה לפני הניתוק</label><input type="number" step="1" min="5" max="300" id="libIdleWarningSeconds"></div>
                     </div>
                     <p class="panel-desc">כשאין שימוש במקלדת ובעכבר בזמן שנקבע, מופיעה בעמדה התראה עם כפתור "הישאר". אם לא לוחצים עליו עד סוף השניות - החשבון מתנתק.</p>
+                    <div class="form-grid">
+                        <div class="field"><label><input type="checkbox" id="libShabbatLockEnabled"> נעילת העמדה בשבת ובחג</label></div>
+                        <div class="field"><label>הדלקת נרות - דקות לפני השקיעה</label><input type="number" step="1" min="0" max="60" id="libShabbatCandleMinutes"></div>
+                    </div>
+                    <p class="panel-desc">העמדה ננעלת בהדלקת הנרות ונפתחת בצאת השבת / החג (צאת הכוכבים), לפי זמני בני ברק. ימים טובים לפי לוח ארץ ישראל; חול המועד לא ננעל. 15 דקות לפני הנעילה מי שמחובר מקבל התראה, ובזמן הנעילה הוא מתנתק.</p>
                     <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-weight:600;">
                         <input type="checkbox" id="libKevaChargeStrict">
                         חיוב מכרטיס הוראת קבע: לדרוש 4 ספרות הכרטיס וסיסמת הקיוסק
@@ -2539,6 +2544,8 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             document.getElementById('libUsagePricePerMinute').value = result.config.usagePricePerMinute != null ? result.config.usagePricePerMinute : 0.05;
             document.getElementById('libUsagePaidFrom').value = result.config.usagePaidFrom || '16:00';
             document.getElementById('libUsagePaidTo').value = result.config.usagePaidTo || '01:00';
+            document.getElementById('libShabbatLockEnabled').checked = result.config.shabbatLockEnabled !== false;
+            document.getElementById('libShabbatCandleMinutes').value = result.config.shabbatCandleMinutes != null ? result.config.shabbatCandleMinutes : 20;
             document.getElementById('libIdleLogoutMinutes').value = result.config.idleLogoutMinutes != null ? result.config.idleLogoutMinutes : 2;
             document.getElementById('libIdleWarningSeconds').value = result.config.idleWarningSeconds != null ? result.config.idleWarningSeconds : 30;
             document.getElementById('libKevaChargeStrict').checked = !!result.config.kevaChargeStrict;
@@ -2592,6 +2599,8 @@ if (!/^[0-9]{5,9}$/.test(username)) {
                     usagePricePerMinute: Number(document.getElementById('libUsagePricePerMinute').value),
                     usagePaidFrom: document.getElementById('libUsagePaidFrom').value,
                     usagePaidTo: document.getElementById('libUsagePaidTo').value,
+                    shabbatLockEnabled: document.getElementById('libShabbatLockEnabled').checked,
+                    shabbatCandleMinutes: Number(document.getElementById('libShabbatCandleMinutes').value),
                     idleLogoutMinutes: Number(document.getElementById('libIdleLogoutMinutes').value),
                     idleWarningSeconds: Number(document.getElementById('libIdleWarningSeconds').value),
                     kevaChargeStrict: document.getElementById('libKevaChargeStrict').checked,

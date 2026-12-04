@@ -36,6 +36,8 @@
   <ItemGroup>
     <!-- לוגו הספרייה במסך הפתיחה (PNG שקוף). אם הקובץ לא קיים - המסך מוצג בלי לוגו -->
     <Resource Include="Assets\library-logo.png" Condition="Exists('Assets\library-logo.png')" />
+    <!-- תמונות לנעילת שבת וחג (מסך הכניסה) -->
+    <Resource Include="Assets\holidays\*.jpg" />
   </ItemGroup>
 
   <ItemGroup>

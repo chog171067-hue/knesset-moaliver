@@ -222,4 +222,16 @@ namespace KioskApp.Core.Models
         /// <summary>ההודעה "נשלח אליך" כבר הוצגה בעמדה</summary>
         public bool Notified { get; set; }
     }
+
+    /// <summary>זמן נעילה לשבת / חג (library-station-shabbat)</summary>
+    public class ShabbatWindow
+    {
+        public DateTimeOffset Start { get; set; }
+        public DateTimeOffset End { get; set; }
+        /// <summary>shabbat / yomtov</summary>
+        public string Kind { get; set; } = "shabbat";
+        /// <summary>שם התמונה (shabbat, pesach...)</summary>
+        public string Image { get; set; } = "shabbat";
+        public string Greeting { get; set; } = "שבת שלום";
+    }
 }

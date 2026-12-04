@@ -341,6 +341,14 @@ namespace KioskApp.Core
                 "/.netlify/functions/library-station-sent-files", new { action = "printed", userId, id }, ct);
         }
 
+        /// <summary>זמני נעילת שבת וחג. enabled=false: הנעילה כבויה בדף הניהול</summary>
+        public async Task<(bool Enabled, List<ShabbatWindow> Windows)> GetShabbatWindowsAsync(CancellationToken ct = default)
+        {
+            var response = await GetAsync<ShabbatResponse>("/.netlify/functions/library-station-shabbat", ct);
+            if (!response.Success) throw new KioskApiException(response.Error ?? "טעינת זמני השבת נכשלה", 500);
+            return (response.Enabled, response.Windows ?? new List<ShabbatWindow>());
+        }
+
         private static object ToPayload(SignupDetails d) =>
             new { tz = d.Tz, displayName = d.DisplayName, phone = d.Phone, password = d.Password };
 
@@ -624,6 +632,12 @@ namespace KioskApp.Core
             public string? Token { get; set; }
             public string? Url { get; set; }
             public decimal Amount { get; set; }
+        }
+
+        private class ShabbatResponse : ApiEnvelope
+        {
+            public bool Enabled { get; set; }
+            public List<ShabbatWindow>? Windows { get; set; }
         }
 
         private class SentFilesResponse : ApiEnvelope
