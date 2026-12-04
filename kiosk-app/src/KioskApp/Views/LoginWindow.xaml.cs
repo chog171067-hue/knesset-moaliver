@@ -36,15 +36,17 @@ namespace KioskApp.Views
             // שעה ותאריך עברי בפינת המסך
             UpdateClock();
             var clock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            clock.Tick += (_, _) => { UpdateClock(); ResetIfIdle(); };
+            clock.Tick += (_, _) => { UpdateClock(); ResetIfIdle(); UpdateShabbatLock(); _ = RefreshShabbatAsync(); };
             PreviewKeyDown += (_, _) => _lastActivity = DateTime.Now;
             PreviewMouseDown += (_, _) => _lastActivity = DateTime.Now;
             clock.Start();
             Closed += (_, _) => clock.Stop();
             Loaded += async (_, _) =>
             {
+                UpdateShabbatLock();
                 UsernameBox.Focus();
                 await LoadForgotPasswordButtonAsync();
+                await RefreshShabbatAsync(force: true);
             };
             LoadLogo();
         }
@@ -222,6 +224,35 @@ namespace KioskApp.Views
                 LoginButton.IsEnabled = true;
                 LoginButton.Content = "התחברות";
             }
+        }
+
+        // ===== נעילת שבת וחג =====
+        private bool _shabbatLocked;
+
+        private async System.Threading.Tasks.Task RefreshShabbatAsync(bool force = false)
+        {
+            await KioskApp.Services.ShabbatLock.RefreshAsync(force);
+            UpdateShabbatLock();
+        }
+
+        /// <summary>בזמן שבת / חג: במקום כרטיס הכניסה - תמונה וברכה, בלי משבצת התעריפים</summary>
+        private void UpdateShabbatLock()
+        {
+            var window = KioskApp.Services.ShabbatLock.Current();
+            var locked = window != null;
+            if (locked)
+            {
+                ShabbatGreeting.Text = window!.Greeting;
+                ShabbatImage.Source = KioskApp.Services.ShabbatLock.LoadImage(window.Image);
+            }
+            if (locked == _shabbatLocked) return;
+            _shabbatLocked = locked;
+            App.LogInfo(locked ? $"נעילת שבת/חג: העמדה ננעלה עד {window!.End.ToLocalTime():dd/MM HH:mm}" : "נעילת שבת/חג: העמדה נפתחה");
+            CardBorder.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+            ShabbatPanel.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+            TariffBox.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+            SignupOfferOverlay.Visibility = Visibility.Collapsed;
+            if (!locked) UsernameBox.Focus();
         }
 
         private void UpdateClock()

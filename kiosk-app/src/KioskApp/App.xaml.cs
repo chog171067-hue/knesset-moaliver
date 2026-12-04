@@ -170,6 +170,7 @@ namespace KioskApp
             };
             _dialogTimer.Start();
             StartIdleWatch();
+            StartShabbatWatch();
             _usageBilling = new UsageBillingService();
             _usageBilling.Start();
             _printMonitor = new PrintMonitorService(ApiClient, () => Session.CurrentUser?.Id ?? "");
@@ -214,6 +215,8 @@ namespace KioskApp
             _dialogTimer?.Stop();
             _dialogTimer = null;
             StopIdleWatch();
+            _shabbatTimer?.Stop();
+            _shabbatTimer = null;
             _usageBilling?.Dispose();
             _usageBilling = null;
         }
@@ -263,6 +266,47 @@ namespace KioskApp
                 }
             };
             _idleTimer.Start();
+        }
+
+        // ===== נעילת שבת וחג בזמן חיבור: התראה 15 דקות לפני, וניתוק בהדלקת הנרות =====
+        private static System.Windows.Threading.DispatcherTimer? _shabbatTimer;
+        private static DateTimeOffset? _shabbatWarnedFor;
+
+        private static void StartShabbatWatch()
+        {
+            _shabbatTimer?.Stop();
+            _shabbatTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            _shabbatTimer.Tick += async (_, _) =>
+            {
+                try
+                {
+                    if (!Session.IsActive || _loggingOut) return;
+                    _ = ShabbatLock.RefreshAsync();
+                    var now = DateTimeOffset.Now;
+                    var current = ShabbatLock.Current(now);
+                    if (current != null)
+                    {
+                        LogInfo($"נעילת שבת/חג: ניתוק אוטומטי ({current.Greeting})");
+                        await LogoutAsync();
+                        return;
+                    }
+                    var next = ShabbatLock.Next(now);
+                    if (next != null && next.Start - now <= TimeSpan.FromMinutes(15) && _shabbatWarnedFor != next.Start)
+                    {
+                        _shabbatWarnedFor = next.Start;
+                        var what = next.Kind == "yomtov" ? "החג" : "השבת";
+                        // חלון של הקיוסק (לא MessageBox) - כך גם אם לא סגרו אותו, הניתוק בזמן הנעילה סוגר אותו
+                        KioskMessageDialog.ShowMessage(ActiveWindow(), KioskMessageKind.Info, next.Greeting,
+                            $"העמדה תינעל בשעה {next.Start.ToLocalTime():HH:mm} לקראת {what}.\n" +
+                            "בשעה זו החשבון יתנתק אוטומטית. כדאי לשמור את מה שצריך עד אז.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogError("נעילת שבת: בדיקה בזמן חיבור", ex);
+                }
+            };
+            _shabbatTimer.Start();
         }
 
         private static void StopIdleWatch()

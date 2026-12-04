@@ -53,6 +53,11 @@ const DEFAULT_CONFIG = {
   usagePaidTo: '01:00',
   // ניתוק אחרי זמן בלי פעילות (מקלדת/עכבר): אחרי idleLogoutMinutes דקות מופיעה התראה, ואם לא
   // לוחצים "הישאר" תוך idleWarningSeconds שניות - החשבון מתנתק. 0 דקות = כבוי
+  // נעילת שבת וחג: מהדלקת נרות (shabbatCandleMinutes דקות לפני השקיעה) ועד צאת הכוכבים,
+  // לפי המיקום (shabbatGeonameId - מזהה עיר ב-Hebcal; 295514 = בני ברק)
+  shabbatLockEnabled: true,
+  shabbatCandleMinutes: 20,
+  shabbatGeonameId: 295514,
   idleLogoutMinutes: 2,
   idleWarningSeconds: 30,
   // חיוב מכרטיס הוראת הקבע: true = חובה להקליד 4 ספרות הכרטיס וסיסמת הקיוסק (להפעיל אחרי עדכון העמדה)
@@ -900,6 +905,10 @@ async function updateConfig(event, patch) {
     const min = Number(patch.memberKevaMinAmount);
     if (!Number.isFinite(min) || min < 0) throw new Error('הסכום המינימלי להוראת הקבע חייב להיות מספר לא שלילי');
   }
+  if (patch.shabbatCandleMinutes !== undefined) {
+    const m = Number(patch.shabbatCandleMinutes);
+    if (!Number.isInteger(m) || m < 0 || m > 60) throw new Error('דקות הדלקת הנרות לפני השקיעה חייבות להיות בין 0 ל-60');
+  }
   if (patch.idleLogoutMinutes !== undefined) {
     const m = Number(patch.idleLogoutMinutes);
     if (!Number.isFinite(m) || m < 0 || m > 240) throw new Error('זמן הניתוק בלי פעילות חייב להיות בין 0 ל-240 דקות');
@@ -939,6 +948,8 @@ async function updateConfig(event, patch) {
     if (patch.memberKevaGroupe !== undefined) config.memberKevaGroupe = String(patch.memberKevaGroupe || '').trim();
     if (patch.memberKevaMinAmount !== undefined) config.memberKevaMinAmount = Number(patch.memberKevaMinAmount);
     if (patch.memberKevaMinPayments !== undefined) config.memberKevaMinPayments = Number(patch.memberKevaMinPayments);
+    if (patch.shabbatLockEnabled !== undefined) config.shabbatLockEnabled = !!patch.shabbatLockEnabled;
+    if (patch.shabbatCandleMinutes !== undefined) config.shabbatCandleMinutes = Number(patch.shabbatCandleMinutes);
     if (patch.idleLogoutMinutes !== undefined) config.idleLogoutMinutes = Number(patch.idleLogoutMinutes);
     if (patch.idleWarningSeconds !== undefined) config.idleWarningSeconds = Number(patch.idleWarningSeconds);
     if (patch.usagePricePerMinute !== undefined) config.usagePricePerMinute = Number(patch.usagePricePerMinute);
@@ -2042,7 +2053,29 @@ async function markSentFilePrinted(event, { userId, id }) {
   });
 }
 
+// זמני נעילת שבת וחג - שמורים 12 שעות (כדי לא לפנות ל-Hebcal בכל בקשה). כשאי אפשר לרענן -
+// מחזירים את השמורים, גם אם ישנים
+const SHABBAT_CACHE_KEY = 'shabbat-windows.json';
+
+async function getShabbatLockWindows(event, { geonameId, candleMinutes }, fetchWindows) {
+  const store = getKioskStore(event);
+  const settingsKey = `${geonameId}|${candleMinutes}`;
+  const cached = await store.get(SHABBAT_CACHE_KEY, { type: 'json' });
+  const fresh = cached && cached.settingsKey === settingsKey && Date.now() - Date.parse(cached.fetchedAt) < 12 * 3600 * 1000;
+  if (fresh) return cached.windows.filter(w => Date.parse(w.end) > Date.now());
+  try {
+    const windows = await fetchWindows({ geonameId, candleMinutes });
+    await store.set(SHABBAT_CACHE_KEY, JSON.stringify({ settingsKey, fetchedAt: new Date().toISOString(), windows }));
+    return windows;
+  } catch (err) {
+    console.error('[shabbat] רענון זמני השבת נכשל:', err.message);
+    if (cached && cached.settingsKey === settingsKey) return cached.windows.filter(w => Date.parse(w.end) > Date.now());
+    throw err;
+  }
+}
+
 module.exports = {
+  getShabbatLockWindows,
   isUsagePaidTime,
   createSentFile,
   listSentFilesForAdmin,

@@ -83,7 +83,7 @@
         </Border>
 
         <!-- צד שמאל: תעריפי שימוש -->
-        <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="40,120,40,60" Width="290"
+        <Border x:Name="TariffBox" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="40,120,40,60" Width="290"
                 Background="{StaticResource KioskCardBrush}" BorderBrush="{StaticResource KioskTanBrush}"
                 BorderThickness="2" CornerRadius="16">
             <Border.Effect>
@@ -300,6 +300,24 @@
                 <TextBlock x:Name="ErrorText" Foreground="{StaticResource KioskDangerBrush}"
                            FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" TextAlignment="Center"
                            Margin="0,14,0,0" Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
+        <!-- נעילת שבת וחג: במקום הכרטיס - תמונה וברכה ("שבת שלום" / "חג שמח") -->
+        <Border x:Name="ShabbatPanel" Visibility="Collapsed"
+                Background="{StaticResource KioskCardBrush}" BorderBrush="{StaticResource KioskTanBrush}"
+                BorderThickness="2" CornerRadius="20" Width="480"
+                HorizontalAlignment="Center" Padding="30,26,30,30">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="40" ShadowDepth="8" Opacity="0.12" Color="#5B4636" />
+            </Border.Effect>
+            <StackPanel>
+                <Border CornerRadius="16" ClipToBounds="True" HorizontalAlignment="Center" Margin="0,0,0,20">
+                    <Image x:Name="ShabbatImage" Width="260" Height="260" Stretch="UniformToFill"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <TextBlock x:Name="ShabbatGreeting" Text="שבת שלום" Style="{StaticResource KioskHeading}" FontSize="52"
+                           Foreground="{StaticResource KioskBrandBrush}" HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
         </StackPanel>
