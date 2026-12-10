@@ -1154,6 +1154,22 @@ async function getPendingTopupEntry(event, token) {
   }
 }
 
+// ל-Webhook: איזה מהאסימונים האפשריים (כפי שנכתב / באותיות קטנות) קיים - עם אותה המתנה, פעם אחת
+async function findPendingToken(event, candidates) {
+  const store = getKioskStore(event);
+  try {
+    return await retryWhileTokenUnknown(async () => {
+      const pending = (await store.get(PENDING_TOPUPS_KEY, { type: 'json' })) || {};
+      const found = candidates.find(t => pending[t]);
+      if (!found) throw unknownTokenError();
+      return found;
+    });
+  } catch (err) {
+    if (err.unknownToken) return null;
+    throw err;
+  }
+}
+
 // שמירת אישור תשלום שלא שויך לחשבון, לטיפול ידני (ראו ORPHAN_TOPUPS_KEY)
 async function recordOrphanTopup(event, details) {
   const store = getKioskStore(event);
@@ -1454,12 +1470,12 @@ async function processNedarimWebhookTransaction(event, data, { groupe }) {
     }
 
     // תשלום שנפתח מהעמדה (האזור האישי בנדרים) - לפי האסימון שבהערות
+    // הרשומה נקראת עם המתנה וניסיון חוזר (כמו ב-CallBack): קריאה אחת שלא ראתה אותה (מטמון /
+    // תקלה רגעית) שלחה בעבר תשלום של פתיחת חשבון ל"ממתינים" במקום לפתוח את החשבון
     const tokenMatch = String(data.Comments || '').match(TOKEN_IN_TEXT);
     if (tokenMatch) {
-      const store = getKioskStore(event);
-      const pending = (await store.get(PENDING_TOPUPS_KEY, { type: 'json' })) || {};
-      if (pending[tokenMatch[0].toLowerCase()] || pending[tokenMatch[0]]) {
-        const token = pending[tokenMatch[0]] ? tokenMatch[0] : tokenMatch[0].toLowerCase();
+      const token = await findPendingToken(event, [tokenMatch[0], tokenMatch[0].toLowerCase()]);
+      if (token) {
         const result = await confirmPendingTopup(event, {
           token, nedarimAmount: data.Amount, nedarimTransactionId: txId,
           confirmation, lastNum: data.LastNum, raw: data
@@ -1488,28 +1504,90 @@ async function processNedarimWebhookTransaction(event, data, { groupe }) {
   }
 }
 
-// נקרא כשנפתח חשבון (בעמדה או בדף הניהול): טוען לו תשלומים שחיכו לת"ז שלו
+// נקרא כשנפתח חשבון (בעמדה או בדף הניהול): טוען לו תשלומים שחיכו לת"ז שלו.
+// כל תשלום מטופל בנפרד: תשלום שהטעינה שלו נכשלה חוזר ל"ממתין" (ולא נשאר "בטעינה" לתמיד) -
+// הוא ייטען בפעם הבאה, או בשיוך ידני בדף הניהול.
 async function applyWaitingCredits(event, user) {
   const tz = normalizeTz(user && user.username);
   if (!tz) return [];
   const store = getKioskStore(event);
   const claimed = await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
     const mine = list.filter(c => c.status === 'waiting' && !c.manualOnly && normalizeTz(c.tz) === tz);
-    mine.forEach(c => { c.status = 'applying'; });
+    const at = new Date().toISOString();
+    mine.forEach(c => { c.status = 'applying'; c.applyingAt = at; });
     return mine.map(c => ({ ...c }));
   });
+  const applied = [];
   for (const c of claimed) {
-    await creditUserFromNedarim(event, {
-      userId: user.id, amount: c.amount, description: c.description + ' (נטען בפתיחת החשבון)',
-      nedarimTransactionId: c.transactionId, confirmation: c.confirmation
-    });
-    await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
-      const e = list.find(x => x.transactionId === c.transactionId);
-      if (e) { e.status = 'applied'; e.userId = user.id; e.appliedAt = new Date().toISOString(); }
-      return null;
-    });
+    try {
+      await creditWaitingEntry(event, store, c, {
+        userId: user.id, description: c.description + ' (נטען בפתיחת החשבון)'
+      });
+      applied.push(c);
+    } catch (err) {
+      console.error(`[waiting-credits] טעינת תשלום ${c.transactionId} לחשבון ${user.id} נכשלה - חוזר ל"ממתין":`, err.message);
+      await releaseWaitingEntry(store, c.transactionId, err.message);
+    }
   }
-  return claimed;
+  return applied;
+}
+
+// בכניסה לעמדה: אם יש לת"ז תשלומים ממתינים (למשל טעינה בפתיחת החשבון שנכשלה) - טוען אותם.
+// קודם קריאה בלבד, כדי לא לכתוב את הרשימה בכל כניסה. מחזיר את החשבון המעודכן, או null.
+async function applyWaitingCreditsOnLogin(event, user) {
+  const tz = normalizeTz(user && user.username);
+  if (!tz) return null;
+  const store = getKioskStore(event);
+  const list = (await store.get(WAITING_CREDITS_KEY, { type: 'json' })) || [];
+  if (!list.some(c => c.status === 'waiting' && !c.manualOnly && normalizeTz(c.tz) === tz)) return null;
+  const applied = await applyWaitingCredits(event, user);
+  if (!applied.length) return null;
+  return getUserById(event, user.id);
+}
+
+// טוען תשלום ממתין לחשבון ומסמן אותו "נטען". חשבון שנפתח זה עתה עלול עוד לא להיראות
+// בקריאה (מטמון) - לכן "משתמש לא נמצא" מקבל כמה ניסיונות חוזרים.
+async function creditWaitingEntry(event, store, entry, { userId, description, assignedBy }) {
+  const delaysMs = [400, 800, 1200, 1600];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await creditUserFromNedarim(event, {
+        userId, amount: entry.amount, description,
+        nedarimTransactionId: entry.transactionId, confirmation: entry.confirmation
+      });
+      break;
+    } catch (err) {
+      if (err.message !== 'משתמש לא נמצא' || attempt >= delaysMs.length) throw err;
+      await new Promise(resolve => setTimeout(resolve, delaysMs[attempt]));
+    }
+  }
+  await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
+    const e = list.find(x => x.transactionId === entry.transactionId);
+    if (e) {
+      e.status = 'applied'; e.userId = userId; e.appliedAt = new Date().toISOString();
+      delete e.applyingAt; delete e.lastError;
+      if (assignedBy !== undefined) e.assignedBy = assignedBy || '';
+    }
+    return null;
+  });
+}
+
+async function releaseWaitingEntry(store, transactionId, errorMessage) {
+  await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
+    const e = list.find(x => x.transactionId === transactionId);
+    if (e && e.status === 'applying') {
+      e.status = 'waiting';
+      delete e.applyingAt;
+      if (errorMessage) e.lastError = String(errorMessage).slice(0, 200);
+    }
+    return null;
+  }).catch(err => console.error('[waiting-credits] החזרה ל"ממתין" נכשלה:', err.message));
+}
+
+// "בטעינה" שלא הסתיים תוך דקות ספורות - הפונקציה נקטעה באמצע (כך נתקעו בעבר תשלומים לצמיתות).
+// רשומות ישנות בלי applyingAt נחשבות תקועות.
+function isStuckApplying(entry, now = Date.now()) {
+  return entry.status === 'applying' && isStaleClaim(entry.applyingAt, now);
 }
 
 // ===================== פתיחת חשבון על חשבון תשלום ממתין =====================
@@ -1569,10 +1647,12 @@ async function createPrepaidSignup(event, details) {
 async function listWaitingCredits(event) {
   const store = getKioskStore(event);
   const list = (await store.get(WAITING_CREDITS_KEY, { type: 'json' })) || [];
-  return list.slice().reverse();
+  const now = Date.now();
+  return list.slice().reverse().map(c => (isStuckApplying(c, now) ? { ...c, stuck: true } : c));
 }
 
-// שיוך ידני מדף הניהול של תשלום ממתין לחשבון (לפי ת"ז / שם משתמש)
+// שיוך ידני מדף הניהול של תשלום ממתין לחשבון (לפי ת"ז / שם משתמש). מותר גם לתשלום שנתקע
+// "בטעינה". זיכוי כפול לאותו חשבון נמנע בכל מקרה (מספר העסקה נשמר ברשומת המשתמש).
 async function assignWaitingCredit(event, { transactionId, username, performedBy }) {
   const user = await findUserByUsername(event, username);
   if (!user) throw new Error('לא נמצא חשבון עם תעודת הזהות / שם המשתמש הזה');
@@ -1580,29 +1660,38 @@ async function assignWaitingCredit(event, { transactionId, username, performedBy
   const entry = await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
     const e = list.find(x => x.transactionId === String(transactionId));
     if (!e) throw new Error('התשלום לא נמצא');
-    if (e.status !== 'waiting') throw new Error('התשלום כבר שויך');
+    if (e.status === 'applying' && !isStuckApplying(e)) throw new Error('התשלום נטען ממש עכשיו - יש לרענן בעוד כמה דקות');
+    if (e.status !== 'waiting' && e.status !== 'applying') throw new Error('התשלום כבר טופל');
     e.status = 'applying';
+    e.applyingAt = new Date().toISOString();
     return { ...e };
   });
   try {
-    const updated = await creditUserFromNedarim(event, {
-      userId: user.id, amount: entry.amount, description: entry.description + ' (שיוך ידני)',
-      nedarimTransactionId: entry.transactionId, confirmation: entry.confirmation
+    await creditWaitingEntry(event, store, entry, {
+      userId: user.id, description: entry.description + ' (שיוך ידני)', assignedBy: performedBy
     });
-    await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
-      const e = list.find(x => x.transactionId === entry.transactionId);
-      if (e) { e.status = 'applied'; e.userId = user.id; e.appliedAt = new Date().toISOString(); e.assignedBy = performedBy || ''; }
-      return null;
-    });
-    return updated;
+    return await getUserById(event, user.id) || user;
   } catch (err) {
-    await writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
-      const e = list.find(x => x.transactionId === entry.transactionId);
-      if (e && e.status === 'applying') e.status = 'waiting';
-      return null;
-    }).catch(() => {});
+    await releaseWaitingEntry(store, entry.transactionId, err.message);
     throw err;
   }
+}
+
+// סימון ידני "טופל" (בלי טעינה) - למשל כשהגבאים כבר הוסיפו את הסכום ידנית לחשבון
+async function markWaitingCreditHandled(event, { transactionId, note, performedBy }) {
+  const store = getKioskStore(event);
+  return writeWithRetry(store, WAITING_CREDITS_KEY, [], (list) => {
+    const e = list.find(x => x.transactionId === String(transactionId));
+    if (!e) throw new Error('התשלום לא נמצא');
+    if (e.status === 'applied' || e.status === 'handled') throw new Error('התשלום כבר טופל');
+    if (e.status === 'applying' && !isStuckApplying(e)) throw new Error('התשלום נטען ממש עכשיו - יש לרענן בעוד כמה דקות');
+    e.status = 'handled';
+    e.handledAt = new Date().toISOString();
+    e.handledBy = performedBy || '';
+    e.handledNote = String(note || '').slice(0, 300);
+    delete e.applyingAt;
+    return { ...e };
+  });
 }
 
 // ===================== יתרות מהמערכת הישנה (סייפר) =====================
@@ -2148,6 +2237,8 @@ module.exports = {
   getPendingTopupStatus,
   processNedarimWebhookTransaction,
   applyWaitingCredits,
+  applyWaitingCreditsOnLogin,
   listWaitingCredits,
+  markWaitingCreditHandled,
   assignWaitingCredit
 };

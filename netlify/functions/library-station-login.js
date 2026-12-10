@@ -4,7 +4,7 @@
 // (x-station-key) בכל בקשה הבאה - מפתח העמדה הוא גבול ההרשאה מול האינטרנט,
 // לא טוקן session נפרד, כי ממילא רק העמדה הפיזית מכירה אותו.
 const { requireStation } = require('./lib/station-auth');
-const { authenticateKioskUser, toPublicUser } = require('./lib/kiosk-store');
+const { authenticateKioskUser, toPublicUser, applyWaitingCreditsOnLogin } = require('./lib/kiosk-store');
 
 exports.handler = async function (event) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
@@ -49,7 +49,17 @@ exports.handler = async function (event) {
       return { statusCode: 200, headers, body: JSON.stringify({ success: true, mustChangePassword: true }) };
     }
 
-    return { statusCode: 200, headers, body: JSON.stringify({ success: true, user: toPublicUser(user) }) };
+    // תשלום מנדרים פלוס שמחכה לת"ז הזו (למשל טעינה בפתיחת החשבון שנכשלה) - נטען עכשיו.
+    // תקלה כאן לא חוסמת את הכניסה; התשלום נשאר "ממתין" לניסיון הבא / שיוך ידני.
+    let current = user;
+    try {
+      const updated = await applyWaitingCreditsOnLogin(event, user);
+      if (updated) current = updated;
+    } catch (e) {
+      console.error('[station-login] טעינת תשלומים ממתינים נכשלה:', e.message);
+    }
+
+    return { statusCode: 200, headers, body: JSON.stringify({ success: true, user: toPublicUser(current) }) };
   } catch (error) {
     return { statusCode: 500, headers, body: JSON.stringify({ success: false, error: 'שגיאת שרת: ' + error.message }) };
   }
