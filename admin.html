@@ -559,6 +559,7 @@
 
                     <h3 style="font-size:15px; color:#1a365d; margin-top:30px;">רשימת משתמשים</h3>
                     <button class="history-btn" onclick="fetchLibraryUsers()">🔄 רענון</button>
+                    <input type="search" id="libUsersSearch" oninput="renderLibraryUsersTable()" placeholder="🔍 חיפוש לפי שם, ת&quot;ז או טלפון" style="width:100%; max-width:340px; padding:8px 10px; margin:10px 0; border:1px solid #cbd5e0; border-radius:6px; font-size:14px;">
                     <div id="libUsersSummary" class="summary-info" style="display:none;"></div>
                     <div id="libUsersLoading" class="loading">טוען נתונים...</div>
                     <div id="libUsersError" class="form-error"></div>
@@ -2047,7 +2048,8 @@
     const LIB_WAITING_STATUS = {
         'waiting':  '<span class="badge-danger">ממתין</span>',
         'applying': 'בטעינה...',
-        'applied':  '<span class="badge-success">נטען לחשבון</span>'
+        'applied':  '<span class="badge-success">נטען לחשבון</span>',
+        'handled':  '<span class="badge-success">טופל ידנית</span>'
     };
 
     async function fetchLibraryWaitingCredits() {
@@ -2066,11 +2068,19 @@
             } else {
                 tbody.innerHTML = credits.map(c => {
                     const time = c.receivedAt ? new Date(c.receivedAt).toLocaleString('he-IL') : '-';
-                    const status = LIB_WAITING_STATUS[c.status] || escapeHtml(c.status || '-');
-                    const details = [c.description, c.reason, c.comments].filter(Boolean).join(' | ');
-                    const assign = c.status === 'waiting'
-                        ? `<input type="text" id="assign-${escapeHtml(c.transactionId)}" placeholder="ת&quot;ז החשבון" style="width:110px; padding:4px 6px;" dir="ltr">
-                           <button class="history-btn" style="padding:4px 10px;" onclick="assignLibraryWaitingCredit('${escapeHtml(c.transactionId)}')">שיוך</button>`
+                    // "בטעינה" שנתקע (הטעינה נקטעה באמצע) - הכסף לא נכנס, ואפשר לשייך / לסמן טופל
+                    const status = c.stuck
+                        ? '<span class="badge-danger">נתקע בטעינה - לא נטען</span>'
+                        : (LIB_WAITING_STATUS[c.status] || escapeHtml(c.status || '-'));
+                    const handledInfo = c.status === 'handled' ? ('טופל ידנית' + (c.handledNote ? ': ' + c.handledNote : '')) : '';
+                    const errorInfo = c.lastError ? 'ניסיון טעינה נכשל: ' + c.lastError : '';
+                    const details = [c.description, c.reason, c.comments, errorInfo, handledInfo].filter(Boolean).join(' | ');
+                    const canHandle = c.status === 'waiting' || c.stuck;
+                    const txAttr = escapeHtml(c.transactionId);
+                    const assign = canHandle
+                        ? `<input type="text" id="assign-${txAttr}" placeholder="ת&quot;ז החשבון" value="${escapeHtml(c.tz || '')}" style="width:110px; padding:4px 6px;" dir="ltr">
+                           <button class="history-btn" style="padding:4px 10px;" onclick="assignLibraryWaitingCredit('${txAttr}')">שיוך</button>
+                           <button class="history-btn" style="padding:4px 10px;" title="בלי לטעון כסף - למשל כשהסכום כבר נוסף ידנית לחשבון" onclick="markLibraryWaitingCreditHandled('${txAttr}')">טופל</button>`
                         : '-';
                     return `<tr><td>${time}</td><td>${status}</td><td>₪${Number(c.amount || 0).toFixed(2)}</td><td>${escapeHtml(c.name || '-')}</td><td>${escapeHtml(c.tz || '-')}</td><td>${escapeHtml(c.phone || '-')}</td><td>${escapeHtml(details || '-')}</td><td>${assign}</td></tr>`;
                 }).join('');
@@ -2084,11 +2094,26 @@
         }
     }
 
+    async function markLibraryWaitingCreditHandled(transactionId) {
+        const note = prompt('לסמן את התשלום כ"טופל" בלי לטעון אותו ליתרה (למשל כי הסכום כבר נוסף ידנית)?\nהערה (לא חובה):', 'הסכום נוסף ידנית לחשבון');
+        if (note === null) return;
+        try {
+            await authedFetch('/.netlify/functions/library-admin-waiting-credits', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'handled', transactionId, note })
+            });
+            fetchLibraryWaitingCredits();
+        } catch (err) {
+            alert('הסימון נכשל: ' + err.message);
+        }
+    }
+
     async function assignLibraryWaitingCredit(transactionId) {
         const input = document.getElementById('assign-' + transactionId);
         const username = input ? input.value.trim() : '';
         if (!username) { alert('יש להקליד את תעודת הזהות של החשבון'); return; }
-        if (!confirm(`לטעון את התשלום לחשבון ${username}?`)) return;
+        if (!confirm(`לטעון את התשלום לחשבון ${username}?\n\nאם הסכום כבר נוסף לחשבון ידנית - יש ללחוץ "ביטול" ולסמן "טופל", אחרת הוא ייטען פעמיים.`)) return;
         try {
             await authedFetch('/.netlify/functions/library-admin-waiting-credits', {
                 method: 'POST',
@@ -2270,7 +2295,31 @@
             tbody.innerHTML = '<tr><td colspan="5" style="color:#718096;">אין עדיין משתמשים.</td></tr>';
             return;
         }
-        libraryUsersData.forEach(u => {
+        // חיפוש (שם / ת"ז / טלפון) - כל המילים שהוקלדו צריכות להופיע, בכל סדר
+        const searchInput = document.getElementById('libUsersSearch');
+        const words = (searchInput ? searchInput.value : '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const digitsOnly = s => String(s || '').replace(/\D/g, '');
+        const matches = u => words.every(w => {
+            const text = `${u.displayName || ''} ${u.username || ''} ${u.phone || ''}`.toLowerCase();
+            if (text.includes(w)) return true;
+            const d = digitsOnly(w);
+            return d.length > 0 && d === w.replace(/[-\s]/g, '') && (digitsOnly(u.phone).includes(d) || digitsOnly(u.username).includes(d));
+        });
+        // הכי חדשים למעלה (לפי תאריך הפתיחה). עותק - בלי לשנות את סדר הרשימה המקורית
+        const rows = libraryUsersData
+            .filter(matches)
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        const summaryDiv = document.getElementById('libUsersSummary');
+        if (summaryDiv) {
+            summaryDiv.innerText = words.length
+                ? `נמצאו ${rows.length} מתוך ${libraryUsersData.length} משתמשים`
+                : `סה"כ ${libraryUsersData.length} משתמשים`;
+        }
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="color:#718096;">לא נמצאו משתמשים שמתאימים לחיפוש.</td></tr>';
+            return;
+        }
+        rows.forEach(u => {
             const created = u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : '-';
             const statusBadge = u.isActive ? '<span class="badge-success">פעיל</span>' : '<span class="badge-danger">מושבת</span>';
             tbody.innerHTML += `
