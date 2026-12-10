@@ -559,6 +559,7 @@
 
                     <h3 style="font-size:15px; color:#1a365d; margin-top:30px;">רשימת משתמשים</h3>
                     <button class="history-btn" onclick="fetchLibraryUsers()">🔄 רענון</button>
+                    <input type="search" id="libUsersSearch" oninput="renderLibraryUsersTable()" placeholder="🔍 חיפוש לפי שם, ת&quot;ז או טלפון" style="width:100%; max-width:340px; padding:8px 10px; margin:10px 0; border:1px solid #cbd5e0; border-radius:6px; font-size:14px;">
                     <div id="libUsersSummary" class="summary-info" style="display:none;"></div>
                     <div id="libUsersLoading" class="loading">טוען נתונים...</div>
                     <div id="libUsersError" class="form-error"></div>
@@ -2294,7 +2295,31 @@
             tbody.innerHTML = '<tr><td colspan="5" style="color:#718096;">אין עדיין משתמשים.</td></tr>';
             return;
         }
-        libraryUsersData.forEach(u => {
+        // חיפוש (שם / ת"ז / טלפון) - כל המילים שהוקלדו צריכות להופיע, בכל סדר
+        const searchInput = document.getElementById('libUsersSearch');
+        const words = (searchInput ? searchInput.value : '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const digitsOnly = s => String(s || '').replace(/\D/g, '');
+        const matches = u => words.every(w => {
+            const text = `${u.displayName || ''} ${u.username || ''} ${u.phone || ''}`.toLowerCase();
+            if (text.includes(w)) return true;
+            const d = digitsOnly(w);
+            return d.length > 0 && d === w.replace(/[-\s]/g, '') && (digitsOnly(u.phone).includes(d) || digitsOnly(u.username).includes(d));
+        });
+        // הכי חדשים למעלה (לפי תאריך הפתיחה). עותק - בלי לשנות את סדר הרשימה המקורית
+        const rows = libraryUsersData
+            .filter(matches)
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        const summaryDiv = document.getElementById('libUsersSummary');
+        if (summaryDiv) {
+            summaryDiv.innerText = words.length
+                ? `נמצאו ${rows.length} מתוך ${libraryUsersData.length} משתמשים`
+                : `סה"כ ${libraryUsersData.length} משתמשים`;
+        }
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="color:#718096;">לא נמצאו משתמשים שמתאימים לחיפוש.</td></tr>';
+            return;
+        }
+        rows.forEach(u => {
             const created = u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : '-';
             const statusBadge = u.isActive ? '<span class="badge-success">פעיל</span>' : '<span class="badge-danger">מושבת</span>';
             tbody.innerHTML += `
