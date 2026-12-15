@@ -349,6 +349,15 @@ namespace KioskApp.Core
             return (response.Enabled, response.Windows ?? new List<ShabbatWindow>());
         }
 
+        /// <summary>בזמן חיבור: האם הגבאי ביקש לנתק / החשבון הושבת (library-station-session-check)</summary>
+        public async Task<(bool IsActive, int ForceLogoutSeq, string Message)> CheckSessionAsync(string userId, CancellationToken ct = default)
+        {
+            var (statusCode, response) = await PostRawAsync<SessionCheckResponse>(
+                "/.netlify/functions/library-station-session-check", new { userId }, ct);
+            if (!response.Success) throw new KioskApiException(response.Error ?? "בדיקת החיבור נכשלה", statusCode);
+            return (response.IsActive, response.ForceLogoutSeq, response.Message ?? "");
+        }
+
         private static object ToPayload(SignupDetails d) =>
             new { tz = d.Tz, displayName = d.DisplayName, phone = d.Phone, password = d.Password };
 
@@ -638,6 +647,13 @@ namespace KioskApp.Core
         {
             public bool Enabled { get; set; }
             public List<ShabbatWindow>? Windows { get; set; }
+        }
+
+        private class SessionCheckResponse : ApiEnvelope
+        {
+            public bool IsActive { get; set; }
+            public int ForceLogoutSeq { get; set; }
+            public string? Message { get; set; }
         }
 
         private class SentFilesResponse : ApiEnvelope

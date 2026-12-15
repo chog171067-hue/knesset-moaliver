@@ -171,6 +171,7 @@ namespace KioskApp
             _dialogTimer.Start();
             StartIdleWatch();
             StartShabbatWatch();
+            StartSessionCheck();
             _usageBilling = new UsageBillingService();
             _usageBilling.Start();
             _printMonitor = new PrintMonitorService(ApiClient, () => Session.CurrentUser?.Id ?? "");
@@ -217,6 +218,8 @@ namespace KioskApp
             StopIdleWatch();
             _shabbatTimer?.Stop();
             _shabbatTimer = null;
+            _sessionCheckTimer?.Stop();
+            _sessionCheckTimer = null;
             _usageBilling?.Dispose();
             _usageBilling = null;
         }
@@ -307,6 +310,57 @@ namespace KioskApp
                 }
             };
             _shabbatTimer.Start();
+        }
+
+        // ===== ניתוק מרחוק (מדף הניהול) / חשבון שהושבת - בדיקה כל חצי דקה =====
+        private static System.Windows.Threading.DispatcherTimer? _sessionCheckTimer;
+        private static int? _forceLogoutBaseline;
+        private static bool _sessionCheckBusy;
+
+        private static void StartSessionCheck()
+        {
+            _forceLogoutBaseline = null;
+            _sessionCheckTimer?.Stop();
+            _sessionCheckTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _sessionCheckTimer.Tick += async (_, _) => await CheckSessionAsync();
+            _sessionCheckTimer.Start();
+            _ = CheckSessionAsync(); // מיד בכניסה - שומרים את מצב ההתחלה
+        }
+
+        private static async Task CheckSessionAsync()
+        {
+            var userId = Session.CurrentUser?.Id;
+            if (_sessionCheckBusy || _loggingOut || string.IsNullOrEmpty(userId)) return;
+            _sessionCheckBusy = true;
+            try
+            {
+                var (isActive, seq, message) = await ApiClient.CheckSessionAsync(userId);
+                if (Session.CurrentUser?.Id != userId) return; // התנתק בינתיים
+                if (_forceLogoutBaseline == null)
+                {
+                    _forceLogoutBaseline = seq;
+                    if (isActive) return;
+                }
+                if (!isActive)
+                {
+                    LogInfo("ניתוק מרחוק: החשבון הושבת בדף הניהול");
+                    await LogoutAsync("החשבון הושבת. לפרטים - נא לפנות לגבאים.");
+                }
+                else if (seq > _forceLogoutBaseline)
+                {
+                    LogInfo("ניתוק מרחוק: הגבאי ניתק את החשבון");
+                    await LogoutAsync("החשבון נותק על ידי הגבאי." + (string.IsNullOrWhiteSpace(message) ? "" : "\n\n" + message));
+                }
+            }
+            catch (Exception ex)
+            {
+                // תקלת רשת - ננסה שוב בעוד חצי דקה
+                LogError("ניתוק מרחוק: בדיקה", ex);
+            }
+            finally
+            {
+                _sessionCheckBusy = false;
+            }
         }
 
         private static void StopIdleWatch()
