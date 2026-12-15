@@ -624,6 +624,33 @@ async function changeOwnPassword(event, { username, currentPassword, newPassword
   return user;
 }
 
+// ניתוק מרחוק מדף הניהול: מונה שעולה בכל בקשת ניתוק. העמדה שומרת את המונה כשהמשתמש נכנס,
+// ובודקת כל חצי דקה - אם הוא עלה (או שהחשבון הושבת), היא מנתקת את המשתמש.
+async function requestForceLogout(event, { userId, message }) {
+  const store = getKioskStore(event);
+  return writeWithRetry(store, USERS_KEY, {}, (users) => {
+    const user = users[userId];
+    if (!user) throw new Error('משתמש לא נמצא');
+    user.forceLogoutSeq = (Number(user.forceLogoutSeq) || 0) + 1;
+    user.forceLogoutMessage = String(message || '').trim().slice(0, 300);
+    user.forceLogoutAt = new Date().toISOString();
+    return { seq: user.forceLogoutSeq };
+  });
+}
+
+async function getSessionStatus(event, userId) {
+  const store = getKioskStore(event);
+  const users = (await store.get(USERS_KEY, { type: 'json' })) || {};
+  const user = users[userId];
+  if (!user) return { exists: false, isActive: false, forceLogoutSeq: 0, message: '' };
+  return {
+    exists: true,
+    isActive: user.isActive !== false,
+    forceLogoutSeq: Number(user.forceLogoutSeq) || 0,
+    message: user.forceLogoutMessage || ''
+  };
+}
+
 async function setUserActive(event, { userId, isActive }) {
   const store = getKioskStore(event);
   return writeWithRetry(store, USERS_KEY, {}, (users) => {
@@ -2075,6 +2102,8 @@ async function getShabbatLockWindows(event, { geonameId, candleMinutes }, fetchW
 }
 
 module.exports = {
+  requestForceLogout,
+  getSessionStatus,
   getShabbatLockWindows,
   isUsagePaidTime,
   createSentFile,

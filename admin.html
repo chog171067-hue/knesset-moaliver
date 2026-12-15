@@ -2285,6 +2285,7 @@
                         <button class="view-card-btn" onclick="openLibraryResetPassword('${u.id}')">🔑 איפוס סיסמה</button>
                         <button class="view-card-btn" onclick="openLibraryHistory('${u.id}')">📜 היסטוריה</button>
                         <button class="view-card-btn" onclick="toggleLibraryCanExit('${u.id}', ${!u.canExitKiosk})">${u.canExitKiosk ? '🔧 בטל יציאה' : '🔧 אפשר יציאה'}</button>
+                        <button class="view-card-btn" onclick="forceLibraryLogout('${u.id}')">⏏ ניתוק מהעמדה</button>
                         <button class="view-card-btn" onclick="toggleLibraryActive('${u.id}', ${!u.isActive})">${u.isActive ? '⏸ השבתה' : '▶️ הפעלה'}</button>
                         <button class="remove-btn" onclick="deleteLibraryUser('${u.id}', '${escapeHtml(u.username)}')">מחיקה</button>
                     </td>
@@ -2503,6 +2504,24 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             document.getElementById('libraryActionBody').innerHTML = html;
         } catch (err) {
             document.getElementById('libraryActionBody').innerHTML = `<div style="color:#c53030;">${escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    // ניתוק מרחוק: אם המשתמש מחובר עכשיו לעמדה - הוא מתנתק תוך חצי דקה לכל היותר
+    async function forceLibraryLogout(userId) {
+        const u = libraryUsersData.find(x => x.id === userId);
+        const name = u ? (u.displayName || u.username) : '';
+        const message = prompt(`לנתק את ${name} מהעמדה?\nאם הוא מחובר עכשיו - הוא יתנתק תוך חצי דקה.\n\nהודעה שתוצג לו (לא חובה):`, '');
+        if (message === null) return;
+        try {
+            await authedFetch('/.netlify/functions/library-admin-force-logout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId, message })
+            });
+            alert('✅ נשלח. אם המשתמש מחובר עכשיו לעמדה - הוא יתנתק תוך חצי דקה.');
+        } catch (err) {
+            alert('הניתוק נכשל: ' + err.message);
         }
     }
 
