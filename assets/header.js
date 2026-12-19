@@ -15,11 +15,23 @@
     ];
     window.sitePrayerPages = prayerPages;
 
-    // תקופת חנוכה: לשונית "חנוכה" בתפריט זמני התפילות + חלון מעבר בדפי שבתות/ימות החול.
-    // פעיל עד סוף 11/12/2026 (שעון ישראל). מ-12/12/2026 בחצות הכל חוזר אוטומטית למתכונת הרגילה.
-    var CHANUKA_END = Date.parse('2026-12-11T22:00:00Z'); // = 12/12/2026 00:00 שעון ישראל
-    var chanukaActive = Date.now() < CHANUKA_END;
-    window.siteChanukaActive = chanukaActive;
+    // דפי זמנים לתקופות מיוחדות (חנוכה, תעניות וכו'): כל דף מופיע כלשונית בתפריט זמני התפילות
+    // עד מועד הסיום (end, שעון ישראל), ובדפים שב-popupOn נפתח מיד חלון מעבר אליו.
+    // אחרי מועד הסיום הכל חוזר אוטומטית למתכונת הרגילה. להוספת תקופה חדשה - מוסיפים כאן רשומה.
+    var seasonalPages = [
+        { file: 'chanuka.html', label: 'חנוכה',
+          end: '2026-12-11T22:00:00Z',            // = 12/12/2026 00:00 שעון ישראל
+          popupOn: ['shabbat.html', 'yemothachol.html'],
+          popupTitle: 'זמני התפילות לחנוכה', popupText: 'בימי החנוכה זמני התפילות משתנים',
+          popupButton: 'למעבר לזמנים לחנוכה' },
+        { file: 'asara-betevet.html', label: 'עשרה בטבת',
+          end: '2026-12-20T22:00:00Z',            // = 21/12/2026 00:00 שעון ישראל
+          popupOn: ['yemothachol.html'],
+          popupTitle: 'זמני התפילות לעשרה בטבת', popupText: 'בעשרה בטבת זמני התפילות משתנים',
+          popupButton: 'למעבר לזמנים לעשרה בטבת' }
+    ];
+    var activeSeasonal = seasonalPages.filter(function (p) { return Date.now() < Date.parse(p.end); });
+    window.siteSeasonalPages = activeSeasonal;
 
     // רשימת האפשרויות בחלון שליחת המיילים: דף רגיל = אפשרות אחת (id = שם הקובץ בלי .html),
     // ודף עם mailSchedules = האפשרויות שהוא מגדיר. file משמש לסימון מראש של אפשרויות הדף הנוכחי
@@ -32,7 +44,7 @@
     });
 
     var isHome = (current === 'index.html' || current === '');
-    var isPrayer = prayerPages.some(function (p) { return p.file === current; }) || current === 'chanuka.html';
+    var isPrayer = prayerPages.some(function (p) { return p.file === current; }) || seasonalPages.some(function (p) { return p.file === current; });
     var isNews = (current === 'news.html');
     var isPersonal = (current === 'personal.html');
 
@@ -50,7 +62,9 @@
         prayerPages.map(function (p) {
             return '<li><a href="' + p.file + '">' + p.label + '</a></li>';
         }).join('') +
-        (chanukaActive ? '<li><a href="chanuka.html">חנוכה</a></li>' : '') +
+        activeSeasonal.map(function (p) {
+            return '<li><a href="' + p.file + '">' + p.label + '</a></li>';
+        }).join('') +
         '        </ul>' +
         '      </li>' +
         '      <li class="nav-item' + (isNews ? ' active' : '') + '"><a href="news.html">מהנעשה ונשמע</a></li>' +
@@ -216,42 +230,43 @@
         }
     });
 
-    // חלון "למעבר לזמנים לחנוכה" - נפתח מיד בכניסה לדפי שבתות וימות החול בתקופת חנוכה
-    if (chanukaActive && (current === 'shabbat.html' || current === 'yemothachol.html')) {
-        var chStyle = document.createElement('style');
-        chStyle.textContent =
-            '.chanuka-overlay{position:fixed;inset:0;z-index:2100;background:rgba(10,25,47,0.6);display:flex;' +
+    // חלון מעבר לזמני התקופה - נפתח מיד בכניסה לדפים שב-popupOn (אחד בלבד, הראשון ברשימה)
+    var popupPage = activeSeasonal.filter(function (p) { return p.popupOn.indexOf(current) !== -1; })[0];
+    if (popupPage) {
+        var sStyle = document.createElement('style');
+        sStyle.textContent =
+            '.season-overlay{position:fixed;inset:0;z-index:2100;background:rgba(10,25,47,0.6);display:flex;' +
             'align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}' +
-            '.chanuka-box{position:relative;background:#fff;border:3px solid #b7791f;border-radius:14px;' +
+            '.season-box{position:relative;background:#fff;border:3px solid #b7791f;border-radius:14px;' +
             'padding:30px 24px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);' +
             'font-family:"Segoe UI",Tahoma,sans-serif;direction:rtl;box-sizing:border-box;}' +
-            '.chanuka-box h3{margin:0 0 8px;color:#1a365d;font-size:1.5rem;}' +
-            '.chanuka-box p{margin:0 0 20px;color:#444;font-size:1rem;}' +
-            '.chanuka-go{display:inline-block;background:#b7791f;color:#fff;text-decoration:none;font-weight:bold;' +
+            '.season-box h3{margin:0 0 8px;color:#1a365d;font-size:1.5rem;}' +
+            '.season-box p{margin:0 0 20px;color:#444;font-size:1rem;}' +
+            '.season-go{display:inline-block;background:#b7791f;color:#fff;text-decoration:none;font-weight:bold;' +
             'font-size:1.15rem;padding:12px 28px;border-radius:30px;box-shadow:0 4px 10px rgba(183,121,31,.35);}' +
-            '.chanuka-go:hover{background:#975a16;}' +
-            '.chanuka-x{position:absolute;top:8px;left:10px;background:none;border:none;font-size:1.6rem;' +
+            '.season-go:hover{background:#975a16;}' +
+            '.season-x{position:absolute;top:8px;left:10px;background:none;border:none;font-size:1.6rem;' +
             'color:#666;cursor:pointer;line-height:1;}' +
-            '.chanuka-x:hover{color:#000;}';
-        document.head.appendChild(chStyle);
+            '.season-x:hover{color:#000;}';
+        document.head.appendChild(sStyle);
         document.body.insertAdjacentHTML('beforeend',
-            '<div class="chanuka-overlay" id="chanukaModal" role="dialog" aria-modal="true" aria-labelledby="chanukaTitle">' +
-            '  <div class="chanuka-box">' +
-            '    <button type="button" class="chanuka-x" aria-label="סגירה">&times;</button>' +
-            '    <h3 id="chanukaTitle">זמני התפילות לחנוכה</h3>' +
-            '    <p>בימי החנוכה זמני התפילות משתנים</p>' +
-            '    <a href="chanuka.html" class="chanuka-go">למעבר לזמנים לחנוכה</a>' +
+            '<div class="season-overlay" id="seasonModal" role="dialog" aria-modal="true" aria-labelledby="seasonTitle">' +
+            '  <div class="season-box">' +
+            '    <button type="button" class="season-x" aria-label="סגירה">&times;</button>' +
+            '    <h3 id="seasonTitle">' + popupPage.popupTitle + '</h3>' +
+            '    <p>' + popupPage.popupText + '</p>' +
+            '    <a href="' + popupPage.file + '" class="season-go">' + popupPage.popupButton + '</a>' +
             '  </div>' +
             '</div>');
-        var chModal = document.getElementById('chanukaModal');
-        var closeChanuka = function () {
-            if (chModal) chModal.remove();
-            document.removeEventListener('keydown', onChanukaKey);
+        var sModal = document.getElementById('seasonModal');
+        var onSeasonKey = function (e) { if (e.key === 'Escape') closeSeason(); };
+        var closeSeason = function () {
+            if (sModal) sModal.remove();
+            document.removeEventListener('keydown', onSeasonKey);
         };
-        var onChanukaKey = function (e) { if (e.key === 'Escape') closeChanuka(); };
-        chModal.querySelector('.chanuka-x').addEventListener('click', closeChanuka);
-        chModal.addEventListener('click', function (e) { if (e.target === chModal) closeChanuka(); });
-        document.addEventListener('keydown', onChanukaKey);
+        sModal.querySelector('.season-x').addEventListener('click', closeSeason);
+        sModal.addEventListener('click', function (e) { if (e.target === sModal) closeSeason(); });
+        document.addEventListener('keydown', onSeasonKey);
     }
 
     // פרסומת מרחפת לכל מי שנכנס לאתר (ההגדרות עצמן ב-assets/ad-popup.js) - לא בדף הניהול
