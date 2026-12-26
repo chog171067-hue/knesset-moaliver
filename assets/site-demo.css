@@ -1,0 +1,171 @@
+/* העיצוב החדש - דפי ההדגמה (*-demo.html). הגופנים מתארחים באתר עצמו, בלי תלות בשרת חיצוני */
+@font-face { font-family: 'Frank Ruhl Libre'; src: url('fonts/frank-ruhl-libre-hebrew-wght-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Frank Ruhl Libre'; src: url('fonts/frank-ruhl-libre-latin-wght-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0000-00FF, U+2013-2022; }
+@font-face { font-family: 'Assistant'; src: url('fonts/assistant-hebrew-wght-normal.woff2') format('woff2'); font-weight: 200 800; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Assistant'; src: url('fonts/assistant-latin-wght-normal.woff2') format('woff2'); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+2013-2022; }
+
+:root {
+    --navy: #16294a; --navy-deep: #0f1d36; --gold: #e2b95b; --gold-ink: #80590f;
+    --stone: #efe8da; --line: #d9cfbb; --ink: #1f2937; --muted: #566072;
+    --serif: 'Frank Ruhl Libre', 'David', serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.6 'Assistant', 'Segoe UI', Tahoma, sans-serif; }
+[hidden] { display: none !important; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h1, h2 { font-family: var(--serif); font-variant-numeric: lining-nums; line-height: 1.12; text-wrap: balance; }
+h2 { font-size: clamp(28px, 3.2vw, 38px); font-weight: 700; color: var(--navy); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--gold-ink); outline-offset: 3px; }
+.wrap { max-width: 1200px; margin: 0 auto; }
+.band { padding: clamp(40px, 6vw, 76px) 20px; }
+.band-stone { background: var(--stone); }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 26px; }
+
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 8px 24px; border-radius: 6px; border: 2px solid transparent; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.btn-gold { background: var(--gold); color: var(--navy-deep); }
+.btn-gold:hover { background: #efcb78; }
+.btn-navy { background: var(--navy); color: #fff; }
+.btn-navy:hover { background: #24406f; }
+.btn-line { background: none; border-color: var(--navy); color: var(--navy); }
+.btn-line:hover { background: var(--navy); color: #fff; }
+.more { display: inline-flex; align-items: center; min-height: 44px; color: var(--navy); font-weight: 700; text-underline-offset: 5px; }
+
+/* ראש הדף */
+.hero { display: grid; grid-template-columns: minmax(360px, 37fr) 63fr; background: var(--navy); }
+.hero-img { display: block; width: 100%; height: 100%; min-height: 540px; max-height: 660px; object-fit: cover; object-position: 54% 60%; }
+.hero-panel { color: #fff; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 36px clamp(20px, 3.4vw, 60px); }
+.hero-date { color: var(--gold); font-weight: 600; min-height: 1.6em; }
+.hero h1 { font-size: clamp(36px, 4.1vw, 54px); font-weight: 800; margin: 4px 0 12px; }
+.hero-tagline { font-size: 18px; color: #dbe2ee; }
+.next { width: 100%; margin: 26px 0 0; padding-top: 20px; border-top: 1px solid #46587a; display: grid; }
+.next-label { font-weight: 600; color: #dbe2ee; }
+.next-time { font: 700 76px/1 var(--serif); font-variant-numeric: lining-nums; }
+.next-info { font-size: 20px; font-weight: 600; margin-top: 6px; }
+.season-link { color: var(--gold); font-weight: 700; margin-top: 22px; }
+.hero .btn { margin-top: 26px; }
+
+.zmanim { background: var(--navy-deep); color: #fff; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px clamp(24px, 7vw, 100px); padding: 14px 20px; }
+.zmanim div { display: flex; align-items: baseline; gap: 10px; }
+.zmanim dt { color: #c6d0e0; }
+.zmanim dd { font-weight: 700; font-size: 20px; }
+
+/* לוח התפילות */
+.tabs { display: flex; border: 2px solid var(--navy); border-radius: 6px; overflow: hidden; }
+.tabs button { min-height: 44px; padding: 6px 22px; border: 0; background: #fff; color: var(--navy); font: inherit; font-weight: 700; cursor: pointer; }
+.tabs button:focus-visible { outline-offset: -5px; }
+.tabs button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.week { color: var(--muted); margin-bottom: 8px; }
+.prayer { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px 24px; padding: 22px 0; border-top: 1px solid var(--line); }
+.prayer h3 { font: 700 26px/1.2 var(--serif); color: var(--navy); }
+.prayer h3 small { display: block; font: 600 15px/1.5 'Assistant', sans-serif; color: var(--muted); }
+.slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 14px 10px; }
+.slots li { padding: 5px 10px; border-radius: 6px; line-height: 1.35; }
+.slots b { display: block; font-size: 25px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+.slots span { font-size: 15px; color: var(--muted); }
+.slots li.is-next { background: var(--navy); }
+.slots li.is-next b, .slots li.is-next span { color: #fff; }
+.board-msg { padding: 24px 0; color: var(--muted); }
+
+/* דפי הזמנים */
+.page-head { background: var(--navy); color: #fff; padding: clamp(28px, 4vw, 52px) 20px; }
+.page-head-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; }
+.page-head h1 { font-size: clamp(34px, 4.4vw, 54px); font-weight: 800; }
+.page-sub { color: #dbe2ee; font-size: 18px; margin-top: 10px; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold); font-weight: 700; text-underline-offset: 5px; }
+.page-head .season-link { display: inline-block; margin-top: 12px; }
+.page-head .next { width: auto; margin: 0; padding: 0 28px 0 0; border: 0; border-right: 1px solid #46587a; }
+.tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 22px; color: var(--navy); font-weight: 700; text-decoration: none; }
+.tabs a[aria-current] { background: var(--navy); color: #fff; }
+.tabs a:focus-visible { outline-offset: -5px; }
+[data-page] .slots { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+[data-page] .slots b { font-size: 31px; line-height: 1.2; }
+[data-page] .slots span { font-size: 16px; }
+[data-page] .prayer { padding: 26px 0; }
+[data-page] .prayer h3 { font-size: 30px; }
+.mail { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px clamp(36px, 8vw, 110px); }
+.mail p { margin-top: 10px; max-width: 46ch; }
+.mail fieldset { border: 0; margin: 0 0 14px; padding: 0; }
+.mail legend, .mail > div > label { font-weight: 700; color: var(--navy); padding: 0; }
+.mail-pages { display: flex; flex-wrap: wrap; gap: 0 28px; }
+.mail-pages label { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.mail-pages input { width: 20px; height: 20px; accent-color: var(--navy); }
+.mail-row { display: flex; gap: 10px; margin-top: 6px; }
+.mail-row input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 14px; border: 1px solid #8b8371; border-radius: 6px; background: #fff; font: inherit; }
+.mail-row input:focus-visible { outline: 3px solid var(--gold-ink); outline-offset: 1px; }
+.mail .mail-result { font-weight: 700; min-height: 1.6em; }
+.mail-result.ok { color: #1d6b3a; }
+.mail-result.err { color: #a32121; }
+
+/* חדשות */
+.news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.news a { color: inherit; text-decoration: none; }
+.news-cover { display: block; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; background: var(--navy); }
+.news-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.news-date { display: block; margin-top: 12px; color: var(--gold-ink); font-weight: 600; font-size: 15px; }
+.news-title { display: block; font: 700 22px/1.3 var(--serif); color: var(--navy); }
+.news a:hover .news-title { text-decoration: underline; text-underline-offset: 5px; }
+
+.services { display: grid; grid-template-columns: 1fr 1fr; gap: 36px clamp(36px, 8vw, 110px); }
+.services p { margin: 10px 0 20px; max-width: 46ch; }
+
+.footer { background: var(--navy); color: #fff; padding: clamp(40px, 5vw, 64px) 20px 0; }
+.footer h2 { color: #fff; font-size: 30px; }
+.footer h3 { font: 700 21px/1.3 var(--serif); margin-bottom: 12px; }
+.footer p, .footer address { color: #dbe2ee; font-style: normal; }
+.footer p { margin-top: 8px; }
+.footer .btn { margin-top: 20px; }
+.footer-grid { display: grid; grid-template-columns: 1.15fr .8fr 1.25fr; gap: 36px clamp(32px, 6vw, 84px); }
+.footer ul { list-style: none; margin: 0; padding: 0; }
+.footer li a, .footer li button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: #dbe2ee; font: inherit; text-decoration: none; cursor: pointer; }
+.footer li a:hover, .footer li button:hover { color: #fff; text-decoration: underline; text-underline-offset: 5px; }
+.footer a:focus-visible, .footer button:focus-visible { outline-color: var(--gold); }
+.footer iframe { display: block; width: 100%; height: 220px; border: 0; border-radius: 8px; background: #dfe3ea; }
+.footer .footer-legal { margin-top: 40px; padding: 18px 0; border-top: 1px solid #46587a; text-align: center; font-size: 15px; }
+
+/* סרגל עליון בהיר, כדי שהלוגו השחור ייראה. בהדגמה בלבד: דורס את header.css */
+header { background: #fff; box-shadow: 0 1px 0 var(--line); }
+.nav-logo { height: 50px; }
+.nav-item a, .dropdown-toggle, .dropdown-menu li a { color: var(--navy); }
+.nav-item a:hover, .dropdown-toggle:hover, .dropdown-menu li a:hover { background: var(--stone); color: var(--navy); }
+.nav-item.active > a, .nav-item.active .dropdown-toggle { background: none; color: var(--navy); box-shadow: inset 0 -3px 0 var(--gold); border-radius: 0; }
+.dropdown-menu { background: #fff; }
+.nav-item.active .dropdown-menu a { background: none; color: var(--navy); }
+.nav-item.active .dropdown-menu a:hover { background: var(--stone); }
+.hamburger span { background: var(--navy); }
+#maw-corner { font-family: inherit; }
+#maw-corner .maw-toggle { background: var(--navy); color: #fff; box-shadow: none; border-radius: 6px; min-height: 42px; }
+#maw-corner .maw-toggle:hover { background: #24406f; }
+
+@media (max-width: 900px) {
+    .footer-grid { grid-template-columns: 1fr 1fr; }
+    .footer-grid > :last-child { grid-column: 1 / -1; }
+    .hero { grid-template-columns: minmax(0, 1fr); }
+    .hero-img { order: -1; min-height: 0; height: auto; max-height: 420px; aspect-ratio: 3 / 2; }
+    .hero-panel { padding: 24px 20px 30px; }
+}
+@media (min-width: 769px) and (max-width: 1000px) {
+    .nav-menu { gap: 2px; flex-wrap: nowrap; }
+    .nav-item a, .dropdown-toggle { padding: 10px 8px; font-size: 15px; white-space: nowrap; }
+}
+@media (max-width: 768px) {
+    .nav-menu { background: #fff; }
+    .dropdown-menu { background: var(--stone); }
+    .nav-item.active > a, .nav-item.active .dropdown-toggle { box-shadow: none; background: var(--stone); }
+    .prayer, .services, .mail, .footer-grid { grid-template-columns: minmax(0, 1fr); }
+    .news { grid-template-columns: minmax(0, 1fr); }
+    .slots { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); margin-inline: -10px; }
+    [data-page] .slots { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+    [data-page] .slots b { font-size: 28px; }
+    [data-page] .slots span { font-size: 15px; }
+    .page-head .next { width: 100%; padding: 20px 0 0; border-right: 0; border-top: 1px solid #46587a; }
+}
+@media (max-width: 480px) {
+    .footer ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+    .nav-logo { height: 40px; }
+    .zmanim { justify-content: space-between; gap: 4px 12px; padding: 12px 20px; }
+    .zmanim div { display: block; }
+    .zmanim dt { font-size: 14px; }
+    .next-time { font-size: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

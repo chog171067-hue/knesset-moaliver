@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- הדגמה של דף הבית החדש. לא מקושר מהאתר ולא נסרק במנועי חיפוש; index.html לא השתנה -->
+    <meta name="robots" content="noindex">
+    <title>בית הכנסת המרכזי מוהליבר - הדגמת דף הבית</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="preload" as="image" href="assets/images/building.webp">
+    <link rel="stylesheet" href="assets/header.css?v=4">
+    <link rel="stylesheet" href="assets/site-demo.css?v=2">
+</head>
+<body data-nav="index.html">
+
+<div id="site-header"></div>
+<script src="assets/header.js?v=12"></script>
+
+<main>
+    <section class="hero">
+        <div class="hero-panel">
+            <p class="hero-date" id="heroDate"></p>
+            <h1>בית הכנסת המרכזי מוהליבר</h1>
+            <p class="hero-tagline">מגדלור של תורה ותפילה בשכונת 'מוהליבר'</p>
+            <div class="next" id="next" hidden>
+                <span class="next-label" id="nextLabel"></span>
+                <strong class="next-time" id="nextTime"></strong>
+                <span class="next-info" id="nextInfo"></span>
+            </div>
+            <a class="season-link" id="seasonLink" hidden></a>
+            <a class="btn btn-gold" href="#times">לכל זמני התפילות</a>
+        </div>
+        <img class="hero-img" src="assets/images/building.webp" width="1303" height="740" alt="חזית בית הכנסת המרכזי מוהליבר">
+    </section>
+
+    <dl class="zmanim" id="zmanim" hidden>
+        <div><dt>הנץ</dt><dd id="zNetz"></dd></div>
+        <div><dt>סוף זמן ק"ש (גר"א)</dt><dd id="zShma"></dd></div>
+        <div><dt>שקיעה</dt><dd id="zSunset"></dd></div>
+    </dl>
+
+    <section class="band" id="times">
+        <div class="wrap">
+            <div class="section-head">
+                <h2>זמני התפילות</h2>
+                <div class="tabs">
+                    <button type="button" id="tab-yemothachol" aria-pressed="true">ימות החול</button>
+                    <button type="button" id="tab-shabbat" aria-pressed="false">שבת</button>
+                </div>
+            </div>
+            <div id="board" aria-live="polite"><p class="board-msg">טוען את הזמנים...</p></div>
+            <a class="more" id="boardMore" href="yemothachol.html">לדף הזמנים המלא ולקבלה במייל</a>
+        </div>
+    </section>
+
+    <section class="band band-stone" id="newsBand" hidden>
+        <div class="wrap">
+            <div class="section-head">
+                <h2>מהנעשה ונשמע בקהילה</h2>
+                <a class="more" href="news.html">לכל האירועים</a>
+            </div>
+            <div class="news" id="news"></div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="wrap services">
+            <div>
+                <h2>האזור האישי</h2>
+                <p>צפייה בהוראות הקבע, פתיחת הוראה חדשה, עדכון אמצעי תשלום והפקת קבלות.</p>
+                <a class="btn btn-navy" href="personal.html">כניסה לאזור האישי</a>
+            </div>
+            <div>
+                <h2>פנייה לגבאים</h2>
+                <p>שאלה, בקשה או הצעה? כתבו לנו וההודעה תגיע ישירות לגבאים.</p>
+                <button type="button" class="btn btn-line" onclick="openContactModal(event)">שליחת הודעה</button>
+            </div>
+        </div>
+    </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="assets/site-footer-demo.js?v=1"></script>
+<script src="assets/demo-shell.js?v=1"></script>
+
+<script src="assets/prayer-schedule.js?v=1"></script>
+<script src="assets/site-demo.js?v=2"></script>
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script src="assets/auth-widget.js?v=3"></script>
+</body>
+</html>
