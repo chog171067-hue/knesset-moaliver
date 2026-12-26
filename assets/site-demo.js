@@ -166,7 +166,7 @@
             if (!events.length) return;
             $('news').replaceChildren.apply($('news'), events.map(function (e) {
                 var a = el('a'), cover = el('span', undefined, 'news-cover');
-                a.href = 'news.html?id=' + encodeURIComponent(e.id);
+                a.href = 'news-demo.html?id=' + encodeURIComponent(e.id);
                 var image = (e.media || []).filter(function (m) { return m.type === 'image'; })[0];
                 if (image) {
                     var img = el('img');
@@ -221,16 +221,6 @@
     }
 
     // ---------- הפעלה ----------
-    var logo = document.querySelector('.nav-logo');
-    if (logo) logo.src = 'assets/images/logo-trim.png';
-    var active = page ? $('prayersDropdown') : document.querySelector('.nav-item a[href="index.html"]').parentNode;
-    if (active) active.classList.add('active');
-    // בהדגמה בלבד: קישורים לדפים שכבר יש להם הדגמה מובילים אליה
-    var DEMO = { 'index.html': 'home-demo.html', 'yemothachol.html': 'yemothachol-demo.html', 'shabbat.html': 'shabbat-demo.html' };
-    document.querySelectorAll('a[href]').forEach(function (a) {
-        var to = DEMO[a.getAttribute('href')];
-        if (to) a.setAttribute('href', to);
-    });
     if (seasonal) {
         $('seasonLink').textContent = seasonal.popupTitle;
         $('seasonLink').href = seasonal.file;
