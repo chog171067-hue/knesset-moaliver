@@ -1,4 +1,4 @@
-/* האזור האישי בעיצוב החדש (personal-demo.html). שמות המחלקות זהים ל-personal.html, כי ה-JS בונה איתם את התוכן */
+/* האזור האישי (personal.html). ה-JS שבדף בונה תוכן עם שמות המחלקות האלה */
 :root { --header-h: 80px; --tint: #f6f2e9; --ok: #1d6b3a; --bad: #a32121; }
 .main-content { padding: clamp(28px, 4vw, 52px) 20px clamp(40px, 6vw, 76px); max-width: 1240px; }
 .main-content h2 { font-size: 30px; }

@@ -52,7 +52,7 @@
         '<header>' +
         '  <div class="nav-container">' +
         '    <a href="index.html" class="nav-logo-link">' +
-        '      <img src="logo.png" alt="לוגו בית כנסת מוהליבר" class="nav-logo">' +
+        '      <img src="assets/images/logo-trim.png" alt="לוגו בית כנסת מוהליבר" class="nav-logo">' +
         '    </a>' +
         '    <ul class="nav-menu" id="navMenu">' +
         '      <li class="nav-item' + (isHome ? ' active' : '') + '"><a href="index.html">דף הבית</a></li>' +

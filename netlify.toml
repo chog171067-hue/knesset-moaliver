@@ -6,3 +6,29 @@
   from = "/news-images/*"
   to = "/.netlify/functions/news-image"
   status = 200
+
+# כתובות ההדגמה של העיצוב החדש, לפני שעלה לאתר
+[[redirects]]
+  from = "/home-demo.html"
+  to = "/"
+  status = 301
+
+[[redirects]]
+  from = "/yemothachol-demo.html"
+  to = "/yemothachol.html"
+  status = 301
+
+[[redirects]]
+  from = "/shabbat-demo.html"
+  to = "/shabbat.html"
+  status = 301
+
+[[redirects]]
+  from = "/news-demo.html"
+  to = "/news.html"
+  status = 301
+
+[[redirects]]
+  from = "/personal-demo.html"
+  to = "/personal.html"
+  status = 301

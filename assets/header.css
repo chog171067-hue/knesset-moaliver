@@ -184,6 +184,27 @@ header {
     .nav-container { padding: 8px 12px; gap: 8px; }
 }
 
+/* סרגל בהיר, כדי שהלוגו השחור ייראה */
+header { background: #fff; box-shadow: 0 1px 0 #d9cfbb; }
+.nav-logo { height: 50px; }
+.nav-item a, .dropdown-toggle, .dropdown-menu li a { color: #16294a; }
+.nav-item a:hover, .dropdown-toggle:hover, .dropdown-menu li a:hover { background: #efe8da; color: #16294a; }
+.nav-item.active > a, .nav-item.active .dropdown-toggle { background: none; color: #16294a; box-shadow: inset 0 -3px 0 #e2b95b; border-radius: 0; }
+.dropdown-menu { background: #fff; }
+.nav-item.active .dropdown-menu a { background: none; color: #16294a; }
+.nav-item.active .dropdown-menu a:hover { background: #efe8da; }
+.hamburger span { background: #16294a; }
+@media (min-width: 769px) and (max-width: 1000px) {
+    .nav-menu { gap: 2px; flex-wrap: nowrap; }
+    .nav-item a, .dropdown-toggle { padding: 10px 8px; font-size: 15px; white-space: nowrap; }
+}
+@media (max-width: 768px) {
+    .nav-menu { background: #fff; }
+    .dropdown-menu { background: #efe8da; }
+    .nav-item.active > a, .nav-item.active .dropdown-toggle { box-shadow: none; background: #efe8da; }
+}
+@media (max-width: 480px) { .nav-logo { height: 40px; } }
+
 /* חלון "צור קשר" - נפתח מכפתור "צור קשר" בסרגל (assets/header.js) */
 .contact-overlay {
     display: none;

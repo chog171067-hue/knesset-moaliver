@@ -1,4 +1,4 @@
-/* תחתית משותפת לדפי ההדגמה - מקור אמת יחיד, כמו assets/header.js.
+/* תחתית משותפת לדפי האתר - מקור אמת יחיד, כמו assets/header.js.
    בכל דף: <div id="site-footer"></div> ואחריו טעינת הקובץ הזה. */
 document.getElementById('site-footer').outerHTML = `<footer class="footer">
     <div class="wrap footer-grid">
