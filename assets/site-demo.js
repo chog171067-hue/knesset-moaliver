@@ -1,4 +1,5 @@
-/* הדגמת דף הבית (home-demo.html): התפילה הבאה, לוח הזמנים, זמני היום והאירועים האחרונים.
+/* קוד משותף לדפי ההדגמה: התפילה הבאה, לוח הזמנים, זמני היום, האירועים האחרונים ושליחת הזמנים במייל.
+   בדף הבית יש מעבר בין הלוחות; בדפי הזמנים הלוח נקבע לפי data-page שעל ה-body.
    הזמנים מגיעים מאותם מקורות של דפי התפילה: החישוב האוטומטי אם הופעל, ואחרת גיליונות גוגל. */
 (function () {
     'use strict';
@@ -14,7 +15,8 @@
 
     var weeks = {};   // pageId -> { parasha, hebrewRange, tables } | { error: true }
     var zmanim = null;
-    var shown = 'yemothachol';
+    var page = document.body.dataset.page || ''; // ריק = דף הבית
+    var shown = page || 'yemothachol';
     var seasonal = (window.siteSeasonalPages || [])[0];
 
     function el(tag, text, cls) {
@@ -83,7 +85,7 @@
                 t.rows.forEach(function (r) {
                     var m = minutesOf(r, t.id);
                     if (m === null || (off === 0 && m < now.minutes)) return;
-                    if (!best || m < best.mins) best = { mins: m, row: r, table: t, day: day, off: off };
+                    if (!best || m < best.mins) best = { page: src[0], mins: m, row: r, table: t, day: day, off: off };
                 });
             });
             if (best) return best;
@@ -106,6 +108,7 @@
         $('zmanim').hidden = false;
     }
     function renderNext(next) {
+        if (page && next && next.page !== page) next = null; // בדף זמנים - רק תפילות מהלוח שלו
         $('next').hidden = !next;
         if (!next) return;
         // לשחרית של יום שישי אין לוח נפרד, ולכן ביום שישי הכותרת מתייחסת לתפילות השבת בלבד
@@ -115,8 +118,10 @@
     }
     function renderBoard(next) {
         var board = $('board'), week = weeks[shown];
-        ['yemothachol', 'shabbat'].forEach(function (id) { $('tab-' + id).setAttribute('aria-pressed', String(id === shown)); });
-        $('boardMore').href = shown + '.html';
+        if (!page) {
+            ['yemothachol', 'shabbat'].forEach(function (id) { $('tab-' + id).setAttribute('aria-pressed', String(id === shown)); });
+            $('boardMore').href = shown + '-demo.html';
+        }
         if (!week) { board.replaceChildren(el('p', 'טוען את הזמנים...', 'board-msg')); return; }
         if (week.error) { board.replaceChildren(el('p', 'לא הצלחנו לטעון את הזמנים. נסו לרענן את הדף.', 'board-msg')); return; }
         var out = [];
@@ -178,17 +183,61 @@
         }).catch(function (e) { console.error('news', e); }); // בלי אירועים האזור פשוט לא מוצג
     }
 
+    // ---------- שליחת הזמנים במייל (netlify/functions/send-schedule.js) ----------
+    function initMail() {
+        var form = $('mailForm'), result = $('mailResult'), btn = $('mailSubmit');
+        (window.siteMailSchedules || []).forEach(function (p) {
+            var label = el('label'), box = el('input');
+            box.type = 'checkbox';
+            box.value = p.id;
+            box.checked = p.file === page + '.html';
+            label.append(box, p.label);
+            $('mailPages').appendChild(label);
+        });
+        function show(text, ok) { result.textContent = text; result.className = 'mail-result ' + (ok ? 'ok' : 'err'); }
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var email = $('mailEmail').value.trim().toLowerCase();
+            var pages = Array.from(form.querySelectorAll('input:checked')).map(function (b) { return b.value; });
+            if (!pages.length) return show('יש לבחור לפחות לוח אחד לשליחה', false);
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return show('יש להזין כתובת מייל תקינה', false);
+            btn.disabled = true;
+            btn.textContent = 'שולח...';
+            result.textContent = '';
+            fetch('/.netlify/functions/send-schedule', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email, pages: pages })
+            }).then(function (res) {
+                if (res.ok) { show('הזמנים נשלחו למייל', true); $('mailEmail').value = ''; return; }
+                return res.text().then(function (t) { show('השליחה נכשלה: ' + (t || 'נסו שוב מאוחר יותר'), false); });
+            }).catch(function () {
+                show('אירעה שגיאת תקשורת, נסו שוב', false);
+            }).then(function () {
+                btn.disabled = false;
+                btn.textContent = 'שליחה';
+            });
+        });
+    }
+
     // ---------- הפעלה ----------
     var logo = document.querySelector('.nav-logo');
     if (logo) logo.src = 'assets/images/logo-trim.png';
-    var home = document.querySelector('.nav-item a[href="index.html"]');
-    if (home) home.parentNode.classList.add('active');
+    var active = page ? $('prayersDropdown') : document.querySelector('.nav-item a[href="index.html"]').parentNode;
+    if (active) active.classList.add('active');
+    // בהדגמה בלבד: קישורים לדפים שכבר יש להם הדגמה מובילים אליה
+    var DEMO = { 'index.html': 'home-demo.html', 'yemothachol.html': 'yemothachol-demo.html', 'shabbat.html': 'shabbat-demo.html' };
+    document.querySelectorAll('a[href]').forEach(function (a) {
+        var to = DEMO[a.getAttribute('href')];
+        if (to) a.setAttribute('href', to);
+    });
     if (seasonal) {
         $('seasonLink').textContent = seasonal.popupTitle;
         $('seasonLink').href = seasonal.file;
         $('seasonLink').hidden = false;
     }
-    ['yemothachol', 'shabbat'].forEach(function (id) {
+    if (page) initMail();
+    else ['yemothachol', 'shabbat'].forEach(function (id) {
         $('tab-' + id).addEventListener('click', function () { shown = id; render(); });
     });
 
@@ -197,12 +246,12 @@
         zmanim = z;
         // ביום שישי ובשבת עד צאת השבת נפתח לוח השבת
         var d = dow(start.date), tzeit = PS.toMinutes((z.days[start.date] || {}).tzeit);
-        if (d === 5 || (d === 6 && (tzeit === null || start.minutes < tzeit))) shown = 'shabbat';
+        if (!page && (d === 5 || (d === 6 && (tzeit === null || start.minutes < tzeit)))) shown = 'shabbat';
     }).catch(function (e) { console.error('zmanim', e); }).then(function () {
         render();
         loadPage('yemothachol');
         loadPage('shabbat');
-        loadNews();
+        if (!page) loadNews();
         setInterval(render, 30 * 1000);
     });
 })();

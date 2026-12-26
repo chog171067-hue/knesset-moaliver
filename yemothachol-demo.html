@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- הדגמה של דף הזמנים החדש. לא מקושר מהאתר ולא נסרק במנועי חיפוש; הדף הקיים לא השתנה -->
+    <meta name="robots" content="noindex">
+    <title>זמני תפילות ימות החול - בית הכנסת מוהליבר - הדגמה</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="assets/header.css?v=4">
+    <link rel="stylesheet" href="assets/site-demo.css?v=1">
+</head>
+<body data-page="yemothachol">
+
+<div id="site-header"></div>
+<script src="assets/header.js?v=12"></script>
+
+<main>
+    <section class="page-head">
+        <div class="wrap page-head-grid">
+            <div>
+                <p class="hero-date" id="heroDate"></p>
+                <h1>זמני תפילות ימות החול</h1>
+                <a class="season-link" id="seasonLink" hidden></a>
+            </div>
+            <div class="next" id="next" hidden>
+                <span class="next-label" id="nextLabel"></span>
+                <strong class="next-time" id="nextTime"></strong>
+                <span class="next-info" id="nextInfo"></span>
+            </div>
+        </div>
+    </section>
+
+    <dl class="zmanim" id="zmanim" hidden>
+        <div><dt>הנץ</dt><dd id="zNetz"></dd></div>
+        <div><dt>סוף זמן ק"ש (גר"א)</dt><dd id="zShma"></dd></div>
+        <div><dt>שקיעה</dt><dd id="zSunset"></dd></div>
+    </dl>
+
+    <section class="band" id="times">
+        <div class="wrap">
+            <div class="section-head">
+                <nav class="tabs" aria-label="לוחות זמנים">
+                    <a href="yemothachol.html" aria-current="page">ימות החול</a>
+                    <a href="shabbat.html">שבת</a>
+                </nav>
+                <a class="more" href="#mail">קבלת הזמנים במייל</a>
+            </div>
+            <div id="board" aria-live="polite"><p class="board-msg">טוען את הזמנים...</p></div>
+        </div>
+    </section>
+
+    <section class="band band-stone" id="mail">
+        <form class="wrap mail" id="mailForm" novalidate>
+            <div>
+                <h2>קבלת הזמנים במייל</h2>
+                <p>בחרו אילו לוחות לשלוח והזינו כתובת מייל. הלוח המעודכן יישלח אליכם.</p>
+            </div>
+            <div>
+                <fieldset>
+                    <legend>לוחות לשליחה</legend>
+                    <div class="mail-pages" id="mailPages"></div>
+                </fieldset>
+                <label for="mailEmail">כתובת מייל</label>
+                <div class="mail-row">
+                    <input type="email" id="mailEmail" dir="ltr" autocomplete="email" placeholder="you@example.com">
+                    <button type="submit" class="btn btn-navy" id="mailSubmit">שליחה</button>
+                </div>
+                <p class="mail-result" id="mailResult" role="status"></p>
+            </div>
+        </form>
+    </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="assets/site-footer-demo.js?v=1"></script>
+
+<script src="assets/prayer-schedule.js?v=1"></script>
+<script src="assets/site-demo.js?v=1"></script>
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script src="assets/auth-widget.js?v=3"></script>
+</body>
+</html>
