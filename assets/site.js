@@ -1,4 +1,4 @@
-/* קוד משותף לדפי ההדגמה: התפילה הבאה, לוח הזמנים, זמני היום, האירועים האחרונים ושליחת הזמנים במייל.
+/* קוד משותף לדף הבית ולדפי הזמנים: התפילה הבאה, לוח הזמנים, זמני היום, האירועים האחרונים ושליחת הזמנים במייל.
    בדף הבית יש מעבר בין הלוחות; בדפי הזמנים הלוח נקבע לפי data-page שעל ה-body.
    הזמנים מגיעים מאותם מקורות של דפי התפילה: החישוב האוטומטי אם הופעל, ואחרת גיליונות גוגל. */
 (function () {
@@ -120,7 +120,7 @@
         var board = $('board'), week = weeks[shown];
         if (!page) {
             ['yemothachol', 'shabbat'].forEach(function (id) { $('tab-' + id).setAttribute('aria-pressed', String(id === shown)); });
-            $('boardMore').href = shown + '-demo.html';
+            $('boardMore').href = shown + '.html';
         }
         if (!week) { board.replaceChildren(el('p', 'טוען את הזמנים...', 'board-msg')); return; }
         if (week.error) { board.replaceChildren(el('p', 'לא הצלחנו לטעון את הזמנים. נסו לרענן את הדף.', 'board-msg')); return; }
@@ -166,7 +166,7 @@
             if (!events.length) return;
             $('news').replaceChildren.apply($('news'), events.map(function (e) {
                 var a = el('a'), cover = el('span', undefined, 'news-cover');
-                a.href = 'news-demo.html?id=' + encodeURIComponent(e.id);
+                a.href = 'news.html?id=' + encodeURIComponent(e.id);
                 var image = (e.media || []).filter(function (m) { return m.type === 'image'; })[0];
                 if (image) {
                     var img = el('img');

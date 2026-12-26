@@ -68,7 +68,7 @@ function renderGrid(events) {
             ? `<img src="${imageUrl(cover, 600)}" alt="" loading="lazy">`
             : `<span>${hasVideo ? 'סרטון' : ''}</span>`;
         return `
-            <a class="event-tile" href="news-demo.html?id=${encodeURIComponent(e.id)}">
+            <a class="event-tile" href="news.html?id=${encodeURIComponent(e.id)}">
                 <div class="event-tile-cover">${coverHtml}</div>
                 <div class="event-tile-body">
                     <div class="event-tile-date">${escapeHtml(formatEventDate(e.date, true))}</div>
@@ -119,7 +119,7 @@ async function loadNews() {
         if (id) {
             const e = result.events.find(x => x.id === id);
             if (e) return renderEvent(e);
-            text.innerHTML = 'האירוע לא נמצא. <a href="news-demo.html">לכל האירועים</a>';
+            text.innerHTML = 'האירוע לא נמצא. <a href="news.html">לכל האירועים</a>';
             return;
         }
         if (!result.events.length) {
