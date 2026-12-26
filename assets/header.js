@@ -4,6 +4,7 @@
 
 (function () {
     var current = location.pathname.split('/').pop() || 'index.html';
+    if (current.indexOf('.') === -1) current += '.html'; // נטליפיי מקצר קישורים: ‎/shabbat במקום ‎/shabbat.html
 
     // מקור אמת יחיד לרשימת דפי התפילה: גם לבניית התפריט הנפתח וגם לפופאפ שליחת המייל
     // (דפי התפילה קוראים ל-window.siteMailSchedules כדי לבנות רשימת צ'קבוקסים מסונכרנת אוטומטית)
