@@ -112,6 +112,10 @@
         .block-btn.unblock { background: #f0fff4; color: #276749; border-color: #9ae6b4; }
         .badge-danger { background-color: #fed7d7; color: #742a2a; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
         .summary-info { background: #ebf8ff; padding: 10px; border-radius: 6px; font-size: 14px; color: #2b6cb0; margin-bottom: 10px; font-weight: bold; }
+        .flash-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .flash-row input, .flash-row select { padding: 10px; border: 1px solid #cbd5e0; border-radius: 6px; font: inherit; background: #fff; }
+        .flash-row input[type=text] { flex: 1 1 260px; min-width: 0; }
+        .flash-row label { font-size: 13px; font-weight: bold; color: #4a5568; }
         .table-scroll { overflow-x: auto; }
 
         .stat-tiles { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -776,6 +780,22 @@
 
             <!-- טאב: מהנעשה ונשמע -->
             <div class="panel" id="tab-news">
+                <h2>מבזקים בדף הבית</h2>
+                <p class="panel-desc">
+                    השורה הכהה שמתחת לתמונה בדף הבית: חדשות ושמחות מהקהילה. כשיש כמה מבזקים הם מתחלפים לפי הסדר שכאן.
+                    "להציג עד" - היום האחרון שבו המבזק יוצג; ריק = עד שתמחקו אותו. בלי מבזקים השורה לא מופיעה.
+                </p>
+                <div id="flashLoading" class="loading">טוען מבזקים...</div>
+                <div id="flashEditor" style="display:none;">
+                    <div id="flashRows"></div>
+                    <button class="history-btn" type="button" onclick="addFlashRow()">➕ הוספת מבזק</button>
+                    <br>
+                    <button class="btn" id="flashSaveBtn" type="button" onclick="saveFlashes()" style="width:auto; padding:12px 30px; margin-top:15px;">שמירת המבזקים</button>
+                    <div class="success-box" id="flashSuccess"></div>
+                </div>
+                <div class="form-error" id="flashError"></div>
+                <hr style="margin:30px 0; border:0; border-top:1px solid #e2e8f0;">
+
                 <h2>מהנעשה ונשמע - ניהול אירועים</h2>
                 <p class="panel-desc">
                     כל אירוע מוצג בדף "מהנעשה ונשמע" כריבוע עם תמונת שער וכותרת, ובלחיצה עליו נפתח דף האירוע המלא.
@@ -946,7 +966,7 @@
 </div>
 
 <script src="assets/auth-widget.js?v=3"></script>
-<script src="assets/prayer-schedule.js?v=1"></script>
+<script src="assets/prayer-schedule.js?v=2"></script>
 <script>
     const ADMIN_TZ = '207139759';
     let usersData = [];
@@ -996,7 +1016,7 @@
         if (tabId === 'tab-visits' && !visitsLoaded) fetchVisitStats();
         if (tabId === 'tab-library' && !libraryUsersLoaded) { libraryUsersLoaded = true; fetchLibraryUsers(); fetchLegacyBalances(); fetchLibraryOrphans(); }
         if (tabId === 'tab-donation' && !donationLoaded) { donationLoaded = true; fetchDonationProfiles(); }
-        if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); }
+        if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); fetchFlashes(); }
         if (tabId === 'tab-prayers' && !prayersLoaded) { prayersLoaded = true; fetchPrayerConfig(); }
         if (tabId === 'tab-prayer-test') openPrayerTest();
 
@@ -3140,6 +3160,69 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         document.getElementById('newsSaveBtn').innerText = 'פרסום האירוע';
         document.getElementById('newsCancelEditBtn').style.display = 'none';
         document.getElementById('newsFormError').style.display = 'none';
+    }
+
+    // ---- מבזקים בדף הבית (netlify/functions/admin-flashes.js) ----
+    function showFlashMessage(id, text) {
+        ['flashError', 'flashSuccess'].forEach(x => {
+            const box = document.getElementById(x);
+            box.textContent = x === id ? text : '';
+            box.style.display = x === id ? 'block' : 'none';
+        });
+    }
+
+    function addFlashRow(item = {}) {
+        const row = document.createElement('div');
+        row.className = 'flash-row';
+        row.innerHTML = `
+            <select aria-label="סוג המבזק"><option value="news">חדשות</option><option value="simcha">מזל טוב</option></select>
+            <input type="text" maxlength="160" aria-label="טקסט המבזק" placeholder="לדוגמה: למשפחת ישראלי לרגל בר המצווה של הבן">
+            <label>להציג עד <input type="date"></label>
+            <button class="remove-btn" type="button">הסרה</button>`;
+        row.querySelector('select').value = item.kind || 'news';
+        row.querySelector('input[type=text]').value = item.text || '';
+        row.querySelector('input[type=date]').value = item.until || '';
+        row.querySelector('.remove-btn').addEventListener('click', () => row.remove());
+        document.getElementById('flashRows').appendChild(row);
+    }
+
+    function renderFlashRows(items) {
+        document.getElementById('flashRows').innerHTML = '';
+        items.forEach(addFlashRow);
+        if (!items.length) addFlashRow();
+    }
+
+    async function fetchFlashes() {
+        try {
+            const result = await authedFetch('/.netlify/functions/admin-flashes', { method: 'GET' });
+            renderFlashRows(result.items);
+            document.getElementById('flashEditor').style.display = 'block';
+        } catch (err) {
+            showFlashMessage('flashError', 'שגיאה בטעינת המבזקים: ' + err.message);
+        }
+        document.getElementById('flashLoading').style.display = 'none';
+    }
+
+    async function saveFlashes() {
+        const btn = document.getElementById('flashSaveBtn');
+        const items = [...document.querySelectorAll('#flashRows .flash-row')].map(row => ({
+            kind: row.querySelector('select').value,
+            text: row.querySelector('input[type=text]').value.trim(),
+            until: row.querySelector('input[type=date]').value
+        })).filter(i => i.text);
+        btn.disabled = true;
+        try {
+            const result = await authedFetch('/.netlify/functions/admin-flashes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items })
+            });
+            renderFlashRows(result.items);
+            showFlashMessage('flashSuccess', 'המבזקים נשמרו. הם יופיעו בדף הבית בתוך כדקה.');
+        } catch (err) {
+            showFlashMessage('flashError', 'השמירה נכשלה: ' + err.message);
+        }
+        btn.disabled = false;
     }
 
     async function fetchNewsEvents() {

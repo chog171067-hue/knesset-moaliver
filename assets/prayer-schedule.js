@@ -200,6 +200,16 @@
         return { time: null };
     }
 
+    // הכלל הקבוע של המניין במילים, לתצוגה מעל השעה באתר (לשעה קבועה אין כלל)
+    function describeMinyan(minyan, weekly) {
+        if (minyan.type === 'weeklyMincha') return 'כ-' + weekly.minchaBefore + ' דקות לפני השקיעה';
+        if (minyan.type === 'weeklyMaariv') return 'כ-' + weekly.maarivAfter + ' דקות אחרי השקיעה';
+        if (minyan.type !== 'zman') return '';
+        var base = minyan.base === 'sunset' ? 'השקיעה' : BASES[minyan.base], offset = Number(minyan.offset) || 0;
+        if (!offset) return base;
+        return (minyan.round && minyan.round !== 'none' ? 'כ-' : '') + Math.abs(offset) + ' דקות ' + (offset < 0 ? 'לפני ' : 'אחרי ') + base;
+    }
+
     // כל הטבלאות של דף בשבוע נתון. מניין שאין לו זמן (למשל צאת שבת שחסר בלוח) לא מוצג.
     // override ידני מדף הניהול (config.overrides[weekStart][minyanId]) גובר על החישוב
     function computeWeek(config, zmanim, pageId, weekStart) {
@@ -218,6 +228,7 @@
                     type: minyan.type,
                     time: display,
                     place: minyan.place || '',
+                    note: override ? '' : describeMinyan(minyan, weekly),
                     status: r.status || null,
                     gaps: r.gaps || null,
                     overridden: !!override

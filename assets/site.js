@@ -41,9 +41,12 @@
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.text();
             }).then(function (csv) {
-                var rows = parseCsv(csv).slice(1).filter(function (c) {
+                var all = parseCsv(csv);
+                // עמודה שלישית בגיליון שכותרתה "הערה" = הכלל הקבוע של המניין, מוצג מעל השעה
+                var hasNote = /הערה/.test((all[0] || [])[2] || '');
+                var rows = all.slice(1).filter(function (c) {
                     return c[0] && c[1] && c[0] !== 'שעה' && c[0].toLowerCase() !== 'time';
-                }).map(function (c) { return { time: c[0], place: c[1] }; });
+                }).map(function (c) { return { time: c[0], place: c[1], note: (hasNote && c[2]) || '' }; });
                 return { id: t.id, title: t.title, rows: rows };
             });
         })).then(function (tables) { return { tables: tables }; });
@@ -101,7 +104,14 @@
         var night = now.minutes >= PS.toMinutes(today.sunset);
         var z = night ? zmanim.days[PS.addDays(now.date, 1)] : today;
         if (!z) return;
-        $('heroDate').textContent = night ? 'אור ל' + z.heb : (dow(now.date) === 6 ? 'שבת' : 'יום ' + DAYS[dow(now.date)]) + ', ' + z.heb;
+        var d = (dow(now.date) + (night ? 1 : 0)) % 7;
+        var date = (night ? 'אור ל' : '') + (d === 6 ? 'שבת' : 'יום ' + DAYS[d]) + ', ' + z.heb;
+        $('heroDate').textContent = date;
+        if (!page) {
+            $('timesDate').textContent = date;
+            $('zTzeitBox').hidden = !z.tzeit; // בלוח מופיע רק בשבתות וחגים
+            $('zTzeit').textContent = z.tzeit || '';
+        }
         $('zNetz').textContent = z.netz;
         $('zShma').textContent = z.shma;
         $('zSunset').textContent = z.sunset;
@@ -136,6 +146,7 @@
                 var ul = el('ul', undefined, 'slots');
                 t.rows.forEach(function (r) {
                     var li = el('li', undefined, next && next.row === r ? 'is-next' : '');
+                    if (r.note) li.appendChild(el('small', r.note));
                     li.append(el('b', r.time), el('span', r.place));
                     ul.appendChild(li);
                 });
@@ -181,6 +192,32 @@
             }));
             $('newsBand').hidden = false;
         }).catch(function (e) { console.error('news', e); }); // בלי אירועים האזור פשוט לא מוצג
+    }
+
+    // ---------- מבזקים (מתחלפים אחד אחד; הניהול בדף הניהול) ----------
+    function loadFlashes() {
+        return fetch('/.netlify/functions/get-flashes').then(function (r) { return r.json(); }).then(function (res) {
+            var items = (res.success && res.items) || [], i = 0, hold = false;
+            if (!items.length) return;
+            // מי שביקש במכשיר שלו פחות תנועה - מתחיל במצב עצור
+            var paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            function show() {
+                $('flashKind').textContent = items[i].kind === 'simcha' ? 'מזל טוב' : 'מבזק';
+                $('flashText').textContent = items[i].text;
+            }
+            function next() { i = (i + 1) % items.length; show(); }
+            function label() { $('flashPause').textContent = paused ? 'הפעלה' : 'עצירה'; }
+            show();
+            label();
+            $('flash').hidden = false;
+            $('flashNext').hidden = $('flashPause').hidden = items.length < 2;
+            if (items.length < 2) return;
+            $('flashNext').addEventListener('click', next);
+            $('flashPause').addEventListener('click', function () { paused = !paused; label(); });
+            $('flash').addEventListener('mouseenter', function () { hold = true; });
+            $('flash').addEventListener('mouseleave', function () { hold = false; });
+            setInterval(function () { if (!paused && !hold) next(); }, 7000);
+        }).catch(function (e) { console.error('flashes', e); }); // בלי מבזקים השורה לא מוצגת
     }
 
     // ---------- שליחת הזמנים במייל (netlify/functions/send-schedule.js) ----------
@@ -241,7 +278,7 @@
         render();
         loadPage('yemothachol');
         loadPage('shabbat');
-        if (!page) loadNews();
+        if (!page) { loadNews(); loadFlashes(); }
         setInterval(render, 30 * 1000);
     });
 })();
