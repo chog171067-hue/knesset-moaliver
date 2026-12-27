@@ -47,13 +47,17 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold-ink); outl
 .zmanim dt { color: #c6d0e0; }
 .zmanim dd { font-weight: 700; font-size: 20px; }
 
-/* מבזקים */
-.flash { background: var(--navy-deep); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px 16px; min-height: 60px; padding: 10px 20px; }
+/* מבזקים - רצועה שרצה בלולאה. המסלול מכיל שני חצאים זהים, ולכן המעבר מסוף להתחלה לא נראה */
+.flash { background: var(--navy-deep); color: #fff; overflow: hidden; }
 .flash[hidden] { display: none; }
-.flash-kind { flex: none; background: var(--gold); color: var(--navy-deep); font-weight: 700; font-size: 15px; padding: 2px 12px; border-radius: 4px; }
-.flash p { font-size: 19px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; min-width: 0; }
-.flash button { flex: none; min-height: 40px; padding: 4px 8px; border: 0; background: none; color: #c6d0e0; font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; }
-.flash button[hidden] { display: none; }
+.flash-track { display: flex; width: max-content; animation: flash-run 30s linear infinite; }
+.flash:hover .flash-track { animation-play-state: paused; }
+.flash-group { display: flex; flex: none; margin: 0; padding: 0; list-style: none; }
+.flash-group li { display: flex; align-items: center; gap: 12px; min-height: 60px; font-size: 19px; font-weight: 600; white-space: nowrap; }
+.flash-group li::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 34px 0 46px; background: var(--gold); transform: rotate(45deg); }
+.flash-kind { flex: none; padding: 2px 12px; border: 1px solid #fff; border-radius: 4px; font-size: 15px; font-weight: 700; }
+.flash-kind.is-simcha { background: var(--gold); border-color: var(--gold); color: var(--navy-deep); }
+@keyframes flash-run { to { transform: translateX(50%); } }
 
 /* לוח התפילות */
 .times-title p { color: var(--gold-ink); font-weight: 700; font-size: 18px; }
@@ -157,9 +161,14 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold-ink); outl
     .zmanim { justify-content: space-between; gap: 4px 12px; padding: 12px 20px; }
     .zmanim div { display: block; }
     .zmanim dt { font-size: 14px; }
-    .flash { flex-wrap: wrap; justify-content: flex-start; }
-    .flash p { flex: 1 0 100%; order: 1; min-height: 2.7em; font-size: 18px; }
     .footer ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
     .next-time { font-size: 64px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    /* מי שכיבה הנפשות במכשיר שלו - רשימה עומדת */
+    .flash-track { animation: none; width: auto; padding: 8px 20px; }
+    .flash-group { display: block; flex: 1; min-width: 0; }
+    .flash-group li { min-height: 44px; white-space: normal; }
+    .flash-group li::after, .flash-group [data-copy], .flash-group[aria-hidden] { display: none; }
+}
