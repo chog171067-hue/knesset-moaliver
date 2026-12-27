@@ -42,8 +42,8 @@
                 return r.text();
             }).then(function (csv) {
                 var all = parseCsv(csv);
-                // עמודה שלישית בגיליון שכותרתה "הערה" = הכלל הקבוע של המניין, מוצג מעל השעה
-                var hasNote = /הערה/.test((all[0] || [])[2] || '');
+                // עמודה שלישית בגיליון שכותרתה "הערה" או "הערות" = הכלל הקבוע של המניין, מוצג מעל השעה
+                var hasNote = /הער(ה|ות)/.test((all[0] || [])[2] || '');
                 var rows = all.slice(1).filter(function (c) {
                     return c[0] && c[1] && c[0] !== 'שעה' && c[0].toLowerCase() !== 'time';
                 }).map(function (c) { return { time: c[0], place: c[1], note: (hasNote && c[2]) || '' }; });
