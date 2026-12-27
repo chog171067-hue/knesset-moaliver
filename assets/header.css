@@ -1,3 +1,9 @@
+/* הגופן של כל האתר, מתארח באתר עצמו (רישיון: fonts/heebo-OFL.txt). Medium משמש גם למשקל 600 */
+@font-face { font-family: 'Heebo'; src: url('fonts/heebo-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Heebo'; src: url('fonts/heebo-medium.woff2') format('woff2'); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: 'Heebo'; src: url('fonts/heebo-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Heebo'; src: url('fonts/heebo-extrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+
 /* סרגל ניווט עליון משותף לכל דפי האתר - נטען דרך assets/header.js
    כולל לוגו ותפריט המבורגר למובייל */
 

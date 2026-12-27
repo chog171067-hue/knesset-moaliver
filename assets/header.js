@@ -240,7 +240,7 @@
             'align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}' +
             '.season-box{position:relative;background:#fff;border:3px solid #b7791f;border-radius:14px;' +
             'padding:30px 24px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);' +
-            'font-family:"Segoe UI",Tahoma,sans-serif;direction:rtl;box-sizing:border-box;}' +
+            'font-family:Heebo,"Segoe UI",Tahoma,sans-serif;direction:rtl;box-sizing:border-box;}' +
             '.season-box h3{margin:0 0 8px;color:#1a365d;font-size:1.5rem;}' +
             '.season-box p{margin:0 0 20px;color:#444;font-size:1rem;}' +
             '.season-go{display:inline-block;background:#b7791f;color:#fff;text-decoration:none;font-weight:bold;' +
