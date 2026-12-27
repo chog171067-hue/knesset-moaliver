@@ -194,29 +194,36 @@
         }).catch(function (e) { console.error('news', e); }); // בלי אירועים האזור פשוט לא מוצג
     }
 
-    // ---------- מבזקים (מתחלפים אחד אחד; הניהול בדף הניהול) ----------
+    // ---------- מבזקים (רצועה שרצה בלולאה; הניהול בדף הניהול) ----------
     function loadFlashes() {
         return fetch('/.netlify/functions/get-flashes').then(function (r) { return r.json(); }).then(function (res) {
-            var items = (res.success && res.items) || [], i = 0, hold = false;
+            var items = (res.success && res.items) || [], track = $('flashTrack'), builtFor = 0;
             if (!items.length) return;
-            // מי שביקש במכשיר שלו פחות תנועה - מתחיל במצב עצור
-            var paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-            function show() {
-                $('flashKind').textContent = items[i].kind === 'simcha' ? 'מזל טוב' : 'מבזק';
-                $('flashText').textContent = items[i].text;
+            function addItems(group, copy) {
+                items.forEach(function (item) {
+                    var li = el('li'), simcha = item.kind === 'simcha';
+                    li.append(el('span', simcha ? 'מזל טוב' : 'מבזק', 'flash-kind' + (simcha ? ' is-simcha' : '')), el('span', item.text));
+                    if (copy) { li.dataset.copy = ''; li.setAttribute('aria-hidden', 'true'); }
+                    group.appendChild(li);
+                });
             }
-            function next() { i = (i + 1) % items.length; show(); }
-            function label() { $('flashPause').textContent = paused ? 'הפעלה' : 'עצירה'; }
-            show();
-            label();
+            function build() {
+                if (builtFor >= innerWidth) return; // המסלול כבר רחב מספיק
+                builtFor = Math.max(innerWidth, screen.width);
+                var group = el('ul', undefined, 'flash-group');
+                addItems(group, false);
+                track.replaceChildren(group);
+                // משכפלים עד שהקבוצה ממלאת את כל הרוחב, כדי שלא ייווצר רווח ריק גם עם מבזק אחד
+                var times = Math.ceil(builtFor / Math.max(group.offsetWidth, 1));
+                for (var i = 1; i < Math.min(times, 40); i++) addItems(group, true);
+                var twin = group.cloneNode(true);
+                twin.setAttribute('aria-hidden', 'true');
+                track.appendChild(twin);
+                track.style.animationDuration = Math.round(group.offsetWidth / 65) + 's'; // כ-65 פיקסלים בשנייה
+            }
             $('flash').hidden = false;
-            $('flashNext').hidden = $('flashPause').hidden = items.length < 2;
-            if (items.length < 2) return;
-            $('flashNext').addEventListener('click', next);
-            $('flashPause').addEventListener('click', function () { paused = !paused; label(); });
-            $('flash').addEventListener('mouseenter', function () { hold = true; });
-            $('flash').addEventListener('mouseleave', function () { hold = false; });
-            setInterval(function () { if (!paused && !hold) next(); }, 7000);
+            document.fonts.ready.then(build);
+            addEventListener('resize', build);
         }).catch(function (e) { console.error('flashes', e); }); // בלי מבזקים השורה לא מוצגת
     }
 
