@@ -9,9 +9,11 @@
         // הדף פעיל עד 20/12/2026 23:59 (שעון ישראל). אחרי זה מעבירים לזמני ימות החול הרגילים.
         if (Date.now() >= Date.parse('2026-12-20T22:00:00Z')) location.replace('yemothachol.html');
     </script>
-    <link rel="stylesheet" href="assets/header.css?v=5">
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/heebo-regular.woff2" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/heebo-bold.woff2" crossorigin>
+    <link rel="stylesheet" href="assets/header.css?v=6">
     <style>
-        body { background-image: url('background.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-color: rgba(245, 245, 220, 0.85); background-blend-mode: overlay; font-family: 'Segoe UI', sans-serif; min-height: 100vh; margin: 0; padding: 0; box-sizing: border-box; text-align: center; }
+        body { background-image: url('background.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-color: rgba(245, 245, 220, 0.85); background-blend-mode: overlay; font-family: 'Heebo', 'Segoe UI', sans-serif; min-height: 100vh; margin: 0; padding: 0; box-sizing: border-box; text-align: center; }
         .page-content { width: 100%; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; align-items: center; }
         h1 { color: #800020; margin-bottom: 1.5rem; font-size: 2.5rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); }
 
@@ -31,7 +33,7 @@
 <body>
 
 <div id="site-header"></div>
-<script src="assets/header.js?v=14"></script>
+<script src="assets/header.js?v=15"></script>
 
 <div class="page-content">
     <h1>זמני תפילות עשרה בטבת</h1>
@@ -52,6 +54,6 @@
 </div>
 
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
-<script src="assets/auth-widget.js?v=3"></script>
+<script src="assets/auth-widget.js?v=4"></script>
 </body>
 </html>

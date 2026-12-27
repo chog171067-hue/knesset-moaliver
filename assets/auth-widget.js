@@ -36,7 +36,7 @@
     // ===== הזרקת CSS =====
     const style = document.createElement('style');
     style.textContent = `
-        #maw-corner { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; position: relative; }
+        #maw-corner { font-family: 'Heebo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; position: relative; }
         #maw-corner button { font-family: inherit; }
         #maw-corner.maw-fixed-fallback { position: fixed; top: 14px; left: 20px; z-index: 9999; }
         .maw-toggle {
