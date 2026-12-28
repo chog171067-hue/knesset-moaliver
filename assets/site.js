@@ -1,6 +1,6 @@
 /* קוד משותף לדף הבית ולדפי הזמנים: התפילה הבאה, לוח הזמנים, זמני היום, האירועים האחרונים ושליחת הזמנים במייל.
    בדף הבית יש מעבר בין הלוחות; בדפי הזמנים הלוח נקבע לפי data-page שעל ה-body.
-   הזמנים מגיעים מאותם מקורות של דפי התפילה: החישוב האוטומטי אם הופעל, ואחרת גיליונות גוגל. */
+   הזמנים מגיעים מדף הניהול ("זמני התפילות"), ולדף שעדיין לא הועבר - מגיליונות גוגל. */
 (function () {
     'use strict';
     var PS = window.PrayerSchedule;
@@ -52,7 +52,7 @@
         })).then(function (tables) { return { tables: tables }; });
     }
     function loadPage(pageId) {
-        return PS.loadCurrentWeek(pageId).catch(function () { return null; })
+        return PS.loadCurrentWeek(pageId)
             .then(function (week) { return week || loadSheets(pageId); })
             .catch(function (e) { console.error('schedule', pageId, e); return { error: true }; })
             .then(function (week) { weeks[pageId] = week; render(); });

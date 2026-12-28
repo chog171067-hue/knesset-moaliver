@@ -242,7 +242,7 @@ function buildScheduleTablesHtml(prayerConfig, pageId) {
     const week = PrayerSchedule.computeWeek(prayerConfig, zmanim, pageId, weekStart);
     return week.tables.filter(t => t.rows.length > 0).map(t => {
         const rowsHtml = t.rows.map(r =>
-            `<tr><td style="padding:5px; border-bottom:1px solid #eee; font-weight:bold; color:#000080;">${escapeHtml(r.time)}</td><td style="padding:5px; border-bottom:1px solid #eee;">${escapeHtml(r.place)}</td></tr>`).join('');
+            `<tr><td style="padding:5px; border-bottom:1px solid #eee; font-weight:bold; color:#000080;">${r.note ? `<div style="font-size:11px; font-weight:normal; color:#80590f;">${escapeHtml(r.note)}</div>` : ''}${escapeHtml(r.time)}</td><td style="padding:5px; border-bottom:1px solid #eee;">${escapeHtml(r.place)}</td></tr>`).join('');
         return `
             <div style="margin-bottom: 15px; background: white; padding: 12px; border: 1px solid #000080; border-radius: 8px;">
                 <h3 style="color: #800020; margin-top:0; margin-bottom:8px; border-bottom: 2px solid #000080; padding-bottom: 3px; font-size:15px;">${escapeHtml(t.title)}</h3>
@@ -337,11 +337,8 @@ exports.handler = async (event, context) => {
 
         const apiKey = process.env.SENDGRID_API_KEY;
 
-        // אם ההגדרות לא נטענו - נופלים לגיליונות גוגל כמו קודם, כדי לא לחסום את המייל
-        const prayerConfig = await readPrayerConfig(event).catch(e => {
-            console.warn('[send-schedule] כשל בטעינת הגדרות התפילות:', e.message);
-            return null;
-        });
+        // תקלה בטעינת ההגדרות עוצרת את השליחה, כדי שלא יישלחו זמנים ישנים מגיליון גוגל
+        const prayerConfig = await readPrayerConfig(event);
         const sections = await Promise.all(validPageIds.map(p => buildPageSection(p, prayerConfig)));
         const tablesHtml = sections.filter(s => s !== '').join('');
 
