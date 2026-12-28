@@ -13,7 +13,7 @@
     var NOTES = { maarivMotzei: "כל 5 דק'" }; // כמו ההערה בדף השבתות
     var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
-    var weeks = {};   // pageId -> { parasha, hebrewRange, tables } | { error: true }
+    var weeks = {};   // pageId -> פונקציה (day) שמחזירה { parasha, hebrewRange, tables } | { error: true }
     var zmanim = null;
     var page = document.body.dataset.page || ''; // ריק = דף הבית
     var shown = page || 'yemothachol';
@@ -55,7 +55,7 @@
         return PS.loadCurrentWeek(pageId)
             .then(function (week) { return week || loadSheets(pageId); })
             .catch(function (e) { console.error('schedule', pageId, e); return { error: true }; })
-            .then(function (week) { weeks[pageId] = week; render(); });
+            .then(function (week) { weeks[pageId] = typeof week === 'function' ? week : function () { return week; }; render(); });
     }
 
     // ---------- התפילה הבאה ----------
@@ -80,7 +80,7 @@
         // בחג ובתקופות עם לוח מיוחד הזמנים הרגילים אינם בתוקף, ולכן לא מציגים "התפילה הבאה"
         if (!zmanim || seasonal) return null;
         for (var off = 0; off <= 1; off++) {
-            var iso = PS.addDays(now.date, off), day = dow(iso), src = tablesFor(day), week = weeks[src[0]];
+            var iso = PS.addDays(now.date, off), day = dow(iso), src = tablesFor(day), week = weeks[src[0]] && weeks[src[0]](iso);
             if (isYomTov(iso) || !week || week.error) return null;
             var best = null;
             week.tables.forEach(function (t) {
@@ -126,8 +126,9 @@
         $('nextTime').textContent = next.row.time;
         $('nextInfo').textContent = next.table.title.replace(' - ', ' ') + (next.off ? ', מחר' : '') + ' · ' + next.row.place;
     }
-    function renderBoard(next) {
-        var board = $('board'), week = weeks[shown];
+    function sameRow(a, b) { return a === b || !!(a.minyanId && a.minyanId === b.minyanId); }
+    function renderBoard(next, week) {
+        var board = $('board');
         if (!page) {
             ['yemothachol', 'shabbat'].forEach(function (id) { $('tab-' + id).setAttribute('aria-pressed', String(id === shown)); });
             $('boardMore').href = shown + '.html';
@@ -145,7 +146,7 @@
             else {
                 var ul = el('ul', undefined, 'slots');
                 t.rows.forEach(function (r) {
-                    var li = el('li', undefined, next && next.row === r ? 'is-next' : '');
+                    var li = el('li', undefined, next && next.table.id === t.id && next.page === shown && sameRow(next.row, r) ? 'is-next' : '');
                     if (r.note) li.appendChild(el('small', r.note));
                     li.append(el('b', r.time), el('span', r.place));
                     ul.appendChild(li);
@@ -162,8 +163,9 @@
         renderDay(now);
         renderNext(next);
         // הלוח נבנה מחדש רק כשמשהו השתנה, כדי שקורא מסך לא יקריא אותו בכל דקה
-        var key = [shown, !!weeks[shown], next ? next.off + next.table.id + next.row.time + next.row.place : ''].join('|');
-        if (key !== lastKey) { lastKey = key; renderBoard(next); }
+        var week = weeks[shown] && weeks[shown]();
+        var key = [shown, JSON.stringify(week && week.tables), next ? next.off + next.table.id + next.row.time + next.row.place : ''].join('|');
+        if (key !== lastKey) { lastKey = key; renderBoard(next, week); }
     }
 
     // ---------- אירועים ----------
