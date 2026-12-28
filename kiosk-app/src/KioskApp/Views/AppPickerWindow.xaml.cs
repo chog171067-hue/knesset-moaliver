@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Windows;
 using System.Windows.Controls;
@@ -35,6 +36,13 @@ namespace KioskApp.Views
         {
             _tab?.Close();
             _tab = null;
+        }
+
+        /// <summary>הסמל של קול הלשון נשמר עכשיו (בפתיחה הראשונה) - בונים מחדש את האריחים</summary>
+        public static void RefreshKolHalashonIcon()
+        {
+            foreach (var w in Application.Current.Windows.OfType<AppPickerWindow>().ToList())
+                w.Dispatcher.BeginInvoke(new Action(w.PopulateApps));
         }
 
         private void PopulateApps()
@@ -77,7 +85,8 @@ namespace KioskApp.Views
 
             if (kolHalashonEnabled)
             {
-                var kolButton = MakeTile("קול הלשון", "IconBook", "שיעורי תורה - הורדה לדיסק-און-קי");
+                var kolButton = MakeTile("קול הלשון", "IconBook", "שיעורי תורה - הורדה לדיסק-און-קי",
+                    AppIconLoader.Load(KolHalashonWindow.LogoPath, null));
                 kolButton.Click += (_, _) => KolHalashonWindow.ShowWindow();
                 AppsPanel.Children.Add(kolButton);
             }

@@ -217,8 +217,15 @@ namespace KioskApp.Views
                 {
                     if (IsAllowed(e.Uri)) return;
                     e.Cancel = true;
+                    // קובץ להורדה מכתובת אחרת של קול הלשון (למשל וידאו HD) - מורידים בעצמנו לדיסק-און-קי
+                    if (IsKolHalashonFile(e.Uri))
+                    {
+                        App.LogInfo($"קול הלשון: הורדה מכתובת קבצים: {e.Uri}");
+                        _ = DownloadUrlAsync(e.Uri);
+                        return;
+                    }
                     App.LogInfo($"קול הלשון: נחסמה גלישה לכתובת: {e.Uri}");
-                    ShowStatus("הדף הזה אינו זמין בעמדה", isError: true);
+                    ShowPopup("הדף הזה אינו זמין בעמדה", isError: true);
                 };
                 core.NewWindowRequested += (_, e) =>
                 {
@@ -232,7 +239,12 @@ namespace KioskApp.Views
                     }
                     e.Handled = true; // אין חלונות חדשים - רק באותו חלון, ורק לכתובת מותרת
                     if (IsAllowed(e.Uri)) core.Navigate(e.Uri);
-                    else App.LogInfo($"קול הלשון: נחסם חלון חדש לכתובת: {e.Uri}");
+                    else if (IsKolHalashonFile(e.Uri)) _ = DownloadUrlAsync(e.Uri);
+                    else
+                    {
+                        App.LogInfo($"קול הלשון: נחסם חלון חדש לכתובת: {e.Uri}");
+                        ShowPopup("הדף הזה אינו זמין בעמדה", isError: true);
+                    }
                 };
 
                 // בלי השמעה: כל בקשה של נגן (תגית audio / video) נחסמת; גם שידור חי (m3u8) והתנתקות
@@ -246,13 +258,14 @@ namespace KioskApp.Views
                 };
 
                 core.DownloadStarting += OnDownloadStarting;
+                core.NavigationCompleted += async (_, e) => { if (e.IsSuccess) await SaveLogoAsync(core); };
                 core.Navigate(HomeUrl);
                 App.LogInfo($"קול הלשון: נפתח{(_adminMode ? " (מצב ניהול)" : "")}");
             }
             catch (Exception ex)
             {
                 App.LogError("קול הלשון: פתיחה נכשלה", ex);
-                ShowStatus("לא ניתן לפתוח את קול הלשון כרגע", isError: true);
+                ShowPopup("לא ניתן לפתוח את קול הלשון כרגע", isError: true);
             }
         }
 
@@ -409,18 +422,35 @@ namespace KioskApp.Views
             return !BlockedPaths.Any(p => path.Contains(p));
         }
 
-        private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+        // ===== הורדות: לדיסק-און-קי בלבד, עם חלון התקדמות לכל הורדה =====
+
+        private DownloadsPanel? _downloads;
+        private static int _activeDownloads;
+
+        /// <summary>יש הורדה פעילה - בזמן הזה לא מנתקים בגלל "אין פעילות" (ראו App)</summary>
+        public static bool HasActiveDownloads => System.Threading.Volatile.Read(ref _activeDownloads) > 0;
+
+        private DownloadsPanel.DownloadItem AddDownloadItem(string fileName)
+        {
+            _downloads ??= new DownloadsPanel(this);
+            return _downloads.Add(fileName);
+        }
+
+        private string? UsbOrWarn()
         {
             var usb = FileDialogAssistant.FindUsbDrive();
-            if (usb == null)
-            {
-                e.Cancel = true;
-                App.LogInfo("קול הלשון: הורדה בוטלה - אין דיסק-און-קי");
-                Dispatcher.BeginInvoke(new Action(() =>
-                    KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "לא נמצא התקן USB מחובר",
-                        "נא לחבר התקן לכבל הכחול, ולהוריד שוב.")));
-                return;
-            }
+            if (usb != null) return usb;
+            App.LogInfo("קול הלשון: הורדה בוטלה - אין דיסק-און-קי");
+            Dispatcher.BeginInvoke(new Action(() =>
+                KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "לא נמצא התקן USB מחובר",
+                    "נא לחבר התקן לכבל הכחול, ולהוריד שוב.")));
+            return null;
+        }
+
+        private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            var usb = UsbOrWarn();
+            if (usb == null) { e.Cancel = true; return; }
 
             var name = Path.GetFileName(e.ResultFilePath);
             if (string.IsNullOrWhiteSpace(name)) name = "שיעור.mp3";
@@ -429,32 +459,178 @@ namespace KioskApp.Views
             e.Handled = true; // בלי חלון ההורדות של הדפדפן
             var op = e.DownloadOperation;
             App.LogInfo($"קול הלשון: הורדה אל {target}");
-            ShowStatus($"מוריד: {Path.GetFileName(target)}...", isError: false);
+            System.Threading.Interlocked.Increment(ref _activeDownloads);
+            var item = AddDownloadItem(Path.GetFileName(target));
+            op.BytesReceivedChanged += (_, _) => item.Update(op.BytesReceived, (long)(op.TotalBytesToReceive ?? 0));
             op.StateChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (op.State == CoreWebView2DownloadState.InProgress) return;
+                System.Threading.Interlocked.Decrement(ref _activeDownloads);
                 if (op.State == CoreWebView2DownloadState.Completed)
                 {
                     App.LogInfo($"קול הלשון: ההורדה הסתיימה ({target})");
-                    ShowStatus($"נשמר בדיסק-און-קי: {Path.GetFileName(target)}", isError: false);
-                    _ = KioskMessageDialog.ShowTimedAsync(this, KioskMessageKind.Success, "ההורדה הסתיימה",
-                        $"הקובץ נשמר בדיסק-און-קי:\n{Path.GetFileName(target)}", 3);
+                    item.Complete();
+                    ShowPopup($"ההורדה הסתיימה. הקובץ נשמר בדיסק-און-קי:\n{Path.GetFileName(target)}", isError: false);
                 }
-                else if (op.State == CoreWebView2DownloadState.Interrupted)
+                else
                 {
                     App.LogInfo($"קול הלשון: ההורדה נכשלה ({op.InterruptReason})");
-                    ShowStatus("ההורדה נכשלה", isError: true);
-                    KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "ההורדה נכשלה",
-                        "ייתכן שהדיסק-און-קי הוצא או שאין בו מקום. אפשר לנסות שוב.");
+                    item.Fail("ההורדה נכשלה");
+                    ShowPopup("ההורדה נכשלה. ייתכן שהדיסק-און-קי הוצא או שאין בו מקום.", isError: true);
                 }
             }));
         }
 
-        private void ShowStatus(string text, bool isError)
+        /// <summary>קישור ישיר לקובץ בכתובת אחרת של קול הלשון (לא האתר עצמו)</summary>
+        private static bool IsKolHalashonFile(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
+            var host = uri.Host.ToLowerInvariant();
+            if (!host.EndsWith(".kolhalashon.com") || host == "www.kolhalashon.com" || host == ShopHost) return false;
+            if (host.StartsWith("live-")) return false; // שידור חי - לא
+            var ext = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+            return ext is ".mp4" or ".mp3" or ".m4a" or ".m4v" or ".pdf" or ".zip" or ".wav" || host.Contains("media") || host.Contains("download");
+        }
+
+        private static readonly System.Net.Http.HttpClient FileHttp = CreateFileHttp();
+
+        private static System.Net.Http.HttpClient CreateFileHttp()
+        {
+            var http = new System.Net.Http.HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36");
+            return http;
+        }
+
+        /// <summary>הורדה של קישור ישיר (בלי הדפדפן) לדיסק-און-קי, עם חלון התקדמות</summary>
+        private async Task DownloadUrlAsync(string url)
+        {
+            var usb = UsbOrWarn();
+            if (usb == null) return;
+            System.Threading.Interlocked.Increment(ref _activeDownloads);
+            DownloadsPanel.DownloadItem? item = null;
+            string? target = null;
+            try
+            {
+                using var response = await FileHttp.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                var name = response.Content.Headers.ContentDisposition?.FileNameStar
+                           ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                           ?? Uri.UnescapeDataString(Path.GetFileName(new Uri(url).AbsolutePath));
+                if (string.IsNullOrWhiteSpace(name)) name = "שיעור.mp4";
+                name = string.Concat(name.Split(Path.GetInvalidFileNameChars()));
+                target = FileDialogAssistant.UniquePath(usb, name);
+                item = AddDownloadItem(Path.GetFileName(target));
+                var total = response.Content.Headers.ContentLength ?? 0;
+                App.LogInfo($"קול הלשון: הורדה ישירה אל {target}");
+
+                await using (var input = await response.Content.ReadAsStreamAsync())
+                await using (var output = File.Create(target))
+                {
+                    var buffer = new byte[81920];
+                    long received = 0;
+                    var lastUpdate = DateTime.MinValue;
+                    int read;
+                    while ((read = await input.ReadAsync(buffer)) > 0)
+                    {
+                        await output.WriteAsync(buffer.AsMemory(0, read));
+                        received += read;
+                        if (DateTime.Now - lastUpdate > TimeSpan.FromMilliseconds(300))
+                        {
+                            lastUpdate = DateTime.Now;
+                            item.Update(received, total);
+                        }
+                    }
+                    item.Update(received, total);
+                }
+                App.LogInfo($"קול הלשון: ההורדה הסתיימה ({target})");
+                item.Complete();
+                ShowPopup($"ההורדה הסתיימה. הקובץ נשמר בדיסק-און-קי:\n{Path.GetFileName(target)}", isError: false);
+            }
+            catch (Exception ex)
+            {
+                App.LogError($"קול הלשון: הורדה ישירה נכשלה ({url})", ex);
+                item?.Fail("ההורדה נכשלה");
+                if (target != null) { try { File.Delete(target); } catch { } }
+                ShowPopup("ההורדה נכשלה. אפשר לנסות שוב.", isError: true);
+            }
+            finally
+            {
+                System.Threading.Interlocked.Decrement(ref _activeDownloads);
+            }
+        }
+
+        // ===== הסמל של קול הלשון לאריח במסך בחירת התוכנות =====
+        /// <summary>הסמל נשמר כאן בפתיחה הראשונה של האתר (האתר חוסם הורדה ישירה מחוץ לדפדפן)</summary>
+        public static readonly string LogoPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KioskApp", "kolhalashon-logo.png");
+
+        private bool _logoChecked;
+
+        private async Task SaveLogoAsync(CoreWebView2 core)
+        {
+            if (_logoChecked) return;
+            _logoChecked = true;
+            try
+            {
+                if (File.Exists(LogoPath) && DateTime.Now - File.GetLastWriteTime(LogoPath) < TimeSpan.FromDays(30)) return;
+                // הסמל הגדול ביותר שהאתר מצהיר עליו (apple-touch-icon / icon), כתמונה
+                const string script = @"(async () => {
+                    const links = [...document.querySelectorAll('link[rel~=""apple-touch-icon""], link[rel~=""icon""]')];
+                    const size = l => parseInt(((l.getAttribute('sizes') || '0').split('x')[0])) || (l.rel.includes('apple') ? 180 : 16);
+                    links.sort((a, b) => size(b) - size(a));
+                    const href = links.length ? links[0].href : '/favicon.ico';
+                    const blob = await (await fetch(href)).blob();
+                    return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+                })()";
+                var json = await core.ExecuteScriptWithResultAsync(script);
+                byte[]? bytes = null;
+                if (json.Succeeded)
+                {
+                    json.TryGetResultAsString(out var dataUrl, out var isString);
+                    if (isString != 0 && dataUrl?.Contains("base64,") == true)
+                        bytes = Convert.FromBase64String(dataUrl[(dataUrl.IndexOf("base64,", StringComparison.Ordinal) + 7)..]);
+                }
+                if (bytes == null || bytes.Length < 200)
+                {
+                    // גיבוי: הסמל של הכרטיסייה כפי שהדפדפן מכיר אותו
+                    using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+                    using var ms = new MemoryStream();
+                    await stream.CopyToAsync(ms);
+                    bytes = ms.ToArray();
+                }
+                if (bytes.Length < 100) return;
+                // שמירה כ-PNG דרך WPF (גם אם המקור ICO / SVG לא נתמך - לא נשמר)
+                using var input = new MemoryStream(bytes);
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(input,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                var frame = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));
+                Directory.CreateDirectory(Path.GetDirectoryName(LogoPath)!);
+                using (var output = File.Create(LogoPath)) encoder.Save(output);
+                App.LogInfo($"קול הלשון: נשמר הסמל לאריח ({frame.PixelWidth}px)");
+                AppPickerWindow.RefreshKolHalashonIcon();
+            }
+            catch (Exception ex)
+            {
+                App.LogError("קול הלשון: שמירת הסמל נכשלה", ex);
+            }
+        }
+
+        // ===== הודעות: בחלון קופץ בחזית המסך (נסגר לבד) =====
+        private string? _lastPopup;
+        private DateTime _lastPopupAt;
+
+        private void ShowPopup(string text, bool isError)
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                _status.Text = text;
-                _status.Foreground = isError ? Res<Brush>("KioskDangerBrush") : Res<Brush>("KioskSuccessBrush");
+                // אותה הודעה שוב ושוב (למשל דף שמנסה לעבור כמה פעמים) - פעם אחת בכמה שניות
+                if (text == _lastPopup && DateTime.Now - _lastPopupAt < TimeSpan.FromSeconds(4)) return;
+                _lastPopup = text;
+                _lastPopupAt = DateTime.Now;
+                _ = KioskMessageDialog.ShowTimedAsync(this, isError ? KioskMessageKind.Error : KioskMessageKind.Success,
+                    isError ? "קול הלשון" : "ההורדה הסתיימה", text, 3);
             }));
         }
 
