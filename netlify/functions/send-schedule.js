@@ -237,12 +237,18 @@ async function fetchPrayerSectionsAsHtml(url, exclude) {
 // ומחזיר מחרוזת ריקה אם לא נמצא אף שורת נתונים אמיתית באף אחת מהטבלאות שלו.
 // טבלאות של דף שזמניו מחושבים אוטומטית (לפי הגדרות "הגדרת תפילות" בדף הניהול),
 // לשבוע שמוצג כעת בדף עצמו (מתחלף בצאת השבת)
+// תפילה שזמנה משתנה מדי יום מופיעה במייל עם השעה של כל יום, כי המייל נשאר אצל הנמען כל השבוע
+function scheduleTimeHtml(row) {
+    if (!row.days) return escapeHtml(row.time);
+    return row.days.map(d => `<div style="white-space:nowrap;">${"אבגדהו"[d.day]}' ${escapeHtml(d.time)}</div>`).join('');
+}
+
 function buildScheduleTablesHtml(prayerConfig, pageId) {
     const weekStart = PrayerSchedule.currentWeekStart(zmanim);
     const week = PrayerSchedule.computeWeek(prayerConfig, zmanim, pageId, weekStart);
     return week.tables.filter(t => t.rows.length > 0).map(t => {
         const rowsHtml = t.rows.map(r =>
-            `<tr><td style="padding:5px; border-bottom:1px solid #eee; font-weight:bold; color:#000080;">${r.note ? `<div style="font-size:11px; font-weight:normal; color:#80590f;">${escapeHtml(r.note)}</div>` : ''}${escapeHtml(r.time)}</td><td style="padding:5px; border-bottom:1px solid #eee;">${escapeHtml(r.place)}</td></tr>`).join('');
+            `<tr><td style="padding:5px; border-bottom:1px solid #eee; font-weight:bold; color:#000080;">${r.note ? `<div style="font-size:11px; font-weight:normal; color:#80590f;">${escapeHtml(r.note)}</div>` : ''}${scheduleTimeHtml(r)}</td><td style="padding:5px; border-bottom:1px solid #eee;">${escapeHtml(r.place)}</td></tr>`).join('');
         return `
             <div style="margin-bottom: 15px; background: white; padding: 12px; border: 1px solid #000080; border-radius: 8px;">
                 <h3 style="color: #800020; margin-top:0; margin-bottom:8px; border-bottom: 2px solid #000080; padding-bottom: 3px; font-size:15px;">${escapeHtml(t.title)}</h3>

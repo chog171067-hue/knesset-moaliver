@@ -11,7 +11,8 @@
    - fixed        שעה קבועה (minyan.time)
    - zman         לפי זמן היום: base (netz/sunset/shma/tzeit) + offset דקות (שלילי = לפני),
                   ואז עיגול (round: down/up/nearest/none, לכפולה של step). בטבלת ימות החול
-                  הזמן מחושב לכל יום א'-ה' ונלקח המוקדם או המאוחר (weekDay: earliest/latest)
+                  הזמן משתנה מדי יום, לפי הזמן של אותו היום (ראו displayDay). רק weeklyMincha
+                  ו-weeklyMaariv קבועים לכל השבוע
    - weeklyMincha מנחה שבועית: 15 דק' לפני השקיעה המוקדמת בימים א'-ה', מעוגל ל-5 דק' שלפני.
                   כך התנאי "לא פחות מ-15 לפני המוקדמת" תמיד מתקיים; נבדק גם שהמניין לא יותר
                   מ-20 דק' לפני השקיעה בשאר הימים - מותר יום אחד חריג עד 25 דק', ומעבר לזה
@@ -179,8 +180,29 @@
         return { time: time, status: status, gaps: gaps };
     }
 
-    // מחזיר { time: דקות או null, text, status, gaps } עבור מניין אחד בשבוע נתון
-    function computeMinyan(minyan, table, weekStart, zmanim, weekly) {
+    // זמן הלכתי + דקות + עיגול, ביום מסוים
+    function zmanTime(minyan, zmanim, iso) {
+        var value = zmanOf(zmanim, iso, minyan.base);
+        return value === null ? null : roundTime(value + (Number(minyan.offset) || 0), minyan.round, minyan.step);
+    }
+
+    // לוח ימות החול: שחרית בימים א'-ו', מנחה וערבית בימים א'-ה' (של יום שישי - בלוח השבת)
+    function isTableDay(table, dow) {
+        return dow <= (table.id === 'shacharit' ? 5 : 4);
+    }
+
+    // היום שלפיו מוצג עכשיו זמן שמשתנה מדי יום: היום הזה, ומהשקיעה - היום הבא (כמו התאריך
+    // באתר). ערבית נשארת על הערב הנוכחי עד חצות. יום שאינו בלוח הזה - מדלגים ליום שאחריו
+    function displayDay(zmanim, table, now) {
+        var day = now.date, sunset = zmanOf(zmanim, day, 'sunset');
+        if (table.id !== 'maariv' && sunset !== null && now.minutes >= sunset) day = addDays(day, 1);
+        while (!isTableDay(table, dayOfWeek(day))) day = addDays(day, 1);
+        return day;
+    }
+
+    // מחזיר { time: דקות או null, text, status, gaps, days } עבור מניין אחד בשבוע נתון.
+    // day - היום שלפיו מחושב זמן שמשתנה מדי יום
+    function computeMinyan(minyan, table, weekStart, zmanim, weekly, day) {
         if (minyan.type === 'text') return { text: minyan.text || '' };
         if (minyan.type === 'fixed') return { time: toMinutes(minyan.time) };
 
@@ -191,13 +213,15 @@
         }
 
         if (minyan.type === 'zman') {
-            var days = table.day === 'week' ? weekDays(weekStart)
-                : [addDays(weekStart, table.day === 'fri' ? 5 : 6)];
-            var values = days.map(function (d) { return zmanOf(zmanim, d, minyan.base); })
-                .filter(function (v) { return v !== null; });
-            if (!values.length) return { time: null };
-            var pick = minyan.weekDay === 'latest' ? Math.max.apply(null, values) : Math.min.apply(null, values);
-            return { time: roundTime(pick + (Number(minyan.offset) || 0), minyan.round, minyan.step) };
+            if (table.day !== 'week') return { time: zmanTime(minyan, zmanim, addDays(weekStart, table.day === 'fri' ? 5 : 6)) };
+            return {
+                time: zmanTime(minyan, zmanim, day),
+                // כל ימי השבוע - למייל ולתצוגה המקדימה של שבועות אחרים
+                days: [0, 1, 2, 3, 4, 5].filter(function (i) { return isTableDay(table, i); }).map(function (i) {
+                    var t = zmanTime(minyan, zmanim, addDays(weekStart, i));
+                    return { day: i, time: t === null ? '' : formatTime(t) };
+                }).filter(function (d) { return d.time; })
+            };
         }
         return { time: null };
     }
@@ -220,15 +244,19 @@
 
     // כל הטבלאות של דף בשבוע נתון. מניין שאין לו זמן (למשל צאת שבת שחסר בלוח) לא מוצג.
     // override ידני מדף הניהול (config.overrides[weekStart][minyanId]) גובר על החישוב
-    function computeWeek(config, zmanim, pageId, weekStart) {
+    // day (לא חובה): היום שלפיו יחושבו הזמנים שמשתנים מדי יום. ברירת המחדל: בשבוע הנוכחי - לפי
+    // displayDay, ובשבוע אחר - יום ראשון שלו
+    function computeWeek(config, zmanim, pageId, weekStart, day) {
         var page = PAGES[pageId];
         var weekly = Object.assign({}, DEFAULT_WEEKLY, config.weekly || {});
         var overrides = (config.overrides && config.overrides[weekStart]) || {};
         var pageConfig = (config.pages && config.pages[pageId]) || {};
 
+        var now = nowInIsrael(), isCurrent = !day && weekStart === currentWeekStart(zmanim, now);
         var tables = page.tables.map(function (table) {
+            var tableDay = day || (isCurrent ? displayDay(zmanim, table, now) : weekStart);
             var rows = (pageConfig[table.id] || []).map(function (minyan) {
-                var r = computeMinyan(minyan, table, weekStart, zmanim, weekly);
+                var r = computeMinyan(minyan, table, weekStart, zmanim, weekly, tableDay);
                 var override = overrides[minyan.id];
                 var display = override ? override : (r.text !== undefined ? r.text : (r.time === null ? '' : formatTime(r.time)));
                 return {
@@ -239,6 +267,7 @@
                     note: minyan.title || (override ? '' : describeMinyan(minyan, weekly)),
                     status: r.status || null,
                     gaps: r.gaps || null,
+                    days: override ? null : (r.days || null),
                     overridden: !!override
                 };
             }).filter(function (r) { return r.time !== ''; })
@@ -294,7 +323,6 @@
             out.offset = cleanInt(m.offset, -600, 600, 0);
             out.round = ROUNDS.indexOf(m.round) >= 0 ? m.round : 'none';
             out.step = cleanInt(m.step, 1, 60, 5);
-            out.weekDay = m.weekDay === 'latest' ? 'latest' : 'earliest';
         }
         return out;
     }
@@ -328,7 +356,8 @@
         return cfg;
     }
 
-    // לדפי התפילה בדפדפן: טוען את ההגדרות ואת הלוח, ומחזיר את השבוע הנוכחי - או null אם הדף
+    // לדפי התפילה בדפדפן: טוען את ההגדרות ואת הלוח, ומחזיר פונקציה שמחשבת
+    // את השבוע הנוכחי (עם יום מסוים, או בלי - לפי הרגע הזה) - או null אם הדף
     // עדיין לא הועבר לזמנים מדף הניהול (ואז הוא נטען מגיליונות גוגל). תקלה בטעינה היא שגיאה
     // ולא null, כדי שלא יוצגו בטעות זמנים ישנים מהגיליון
     function loadCurrentWeek(pageId) {
@@ -345,7 +374,8 @@
             setInterval(function () {
                 if (currentWeekStart(res[1]) !== weekStart) location.reload();
             }, 60 * 1000);
-            return computeWeek(config, res[1], pageId, weekStart);
+            // הדף מחשב מחדש בכל רגע נתון, כי חלק מהזמנים משתנים מדי יום
+            return function (day) { return computeWeek(config, res[1], pageId, weekStart, day); };
         });
     }
 
