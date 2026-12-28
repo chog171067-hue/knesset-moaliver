@@ -169,6 +169,8 @@ namespace KioskApp.Views
                 try { _webView.Dispose(); } catch { }
                 if (_instance == this) _instance = null;
                 App.LogInfo("קול הלשון: נסגר");
+                // מצב ניהול: המצב הנוכחי (החשבון המחובר) נשמר כעותק הנקי לכל המשתמשים
+                if (_adminMode) _ = Task.Run(SaveCleanProfileAsync);
             };
         }
 
@@ -191,13 +193,15 @@ namespace KioskApp.Views
         {
             try
             {
-                // תיקייה נפרדת (לא נמחקת בניתוק) - בה נשמר החיבור של חשבון בית הכנסת
-                var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KioskApp", "KolHalashon");
-                var env = await CoreWebView2Environment.CreateAsync(null, data);
+                // נתוני הדפדפן של החלון: מתחילים תמיד מה"עותק הנקי" - המצב ששמר מצב הניהול אחרי
+                // החיבור לחשבון בית הכנסת (עוגיות + נתונים מקומיים). כל מה שהשאיר המשתמש הקודם נמחק.
+                var restored = await Task.Run(RestoreCleanProfile);
+                var env = await CoreWebView2Environment.CreateAsync(null, DataFolder);
                 await _webView.EnsureCoreWebView2Async(env);
                 var core = _webView.CoreWebView2;
 
-                await ClearPreviousUserDataAsync(core);
+                // אין עדיין עותק נקי (לא חובר חשבון) - ניקוי בדרך הישנה
+                if (!restored) await ClearPreviousUserDataAsync(core);
 
                 var s = core.Settings;
                 s.AreDevToolsEnabled = false;
@@ -249,6 +253,79 @@ namespace KioskApp.Views
             {
                 App.LogError("קול הלשון: פתיחה נכשלה", ex);
                 ShowStatus("לא ניתן לפתוח את קול הלשון כרגע", isError: true);
+            }
+        }
+
+        // ===== העותק הנקי של נתוני הדפדפן (חשבון בית הכנסת מחובר) =====
+        private static readonly string BaseFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KioskApp");
+        private static readonly string DataFolder = Path.Combine(BaseFolder, "KolHalashon");
+        private static readonly string CleanFolder = Path.Combine(BaseFolder, "KolHalashonClean");
+
+        // מטמון ותיקיות זמניות - לא נשמרים בעותק הנקי (גדולים, ולא נחוצים לחיבור)
+        private static readonly string[] SkipDirs =
+            { "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "ShaderCache", "Crashpad", "CacheStorage" };
+
+        /// <summary>מחליף את נתוני הדפדפן בעותק הנקי. false - אין עותק נקי, או שלא הצליח</summary>
+        private static bool RestoreCleanProfile()
+        {
+            if (!Directory.Exists(CleanFolder)) return false;
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    // תהליכי הדפדפן של החלון הקודם נסגרים שניות ספורות אחרי החלון
+                    if (Directory.Exists(DataFolder)) Directory.Delete(DataFolder, recursive: true);
+                    CopyDirectory(CleanFolder, DataFolder);
+                    App.LogInfo("קול הלשון: נתוני הדפדפן הוחזרו לעותק הנקי");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt == 9) App.LogError("קול הלשון: החזרת העותק הנקי נכשלה", ex);
+                    else System.Threading.Thread.Sleep(600);
+                }
+            }
+            return false;
+        }
+
+        /// <summary>מצב ניהול, אחרי סגירת החלון: נתוני הדפדפן (עם החשבון המחובר) נשמרים כעותק הנקי</summary>
+        private static async Task SaveCleanProfileAsync()
+        {
+            var temp = CleanFolder + ".new";
+            for (var attempt = 0; attempt < 15; attempt++)
+            {
+                await Task.Delay(800); // תהליכי הדפדפן משחררים את הקבצים
+                try
+                {
+                    if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+                    CopyDirectory(DataFolder, temp);
+                    if (Directory.Exists(CleanFolder)) Directory.Delete(CleanFolder, recursive: true);
+                    Directory.Move(temp, CleanFolder);
+                    App.LogInfo("קול הלשון (ניהול): המצב המחובר נשמר כעותק הנקי לכל המשתמשים");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt == 14) App.LogError("קול הלשון (ניהול): שמירת העותק הנקי נכשלה", ex);
+                }
+            }
+        }
+
+        private static void CopyDirectory(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var file in Directory.GetFiles(from))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Equals("lockfile", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(file, Path.Combine(to, name), overwrite: true);
+            }
+            foreach (var dir in Directory.GetDirectories(from))
+            {
+                var name = Path.GetFileName(dir);
+                if (SkipDirs.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+                CopyDirectory(dir, Path.Combine(to, name));
             }
         }
 
