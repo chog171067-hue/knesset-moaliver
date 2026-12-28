@@ -38,6 +38,7 @@
     <Resource Include="Assets\library-logo.png" Condition="Exists('Assets\library-logo.png')" />
     <!-- תמונות לנעילת שבת וחג (מסך הכניסה) -->
     <Resource Include="Assets\holidays\*.jpg" />
+    <Resource Include="Assets\kolhalashon-logo.png" />
   </ItemGroup>
 
   <ItemGroup>
