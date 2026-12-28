@@ -19,6 +19,8 @@
    - weeklyMaariv ערבית שבועית: ההפך - 20 דק' אחרי השקיעה המאוחרת, מעוגל ל-5 דק' שאחרי,
                   עד 25 דק' אחרי השקיעה בשאר הימים, ויום אחד חריג עד 30
    - text         טקסט חופשי במקום שעה (למשל "נץ החמה")
+   לכל מניין אפשר לתת כותרת (minyan.title), שמוצגת מעל השעה. בלי כותרת, מניין שזמנו מחושב
+   מקבל תיאור אוטומטי של הכלל שלו (describeMinyan). השורות ממוינות לפי השעה.
    כל המספרים של המנחה והערבית השבועיות ניתנים לשינוי ב-config.weekly. */
 
 (function (root, factory) {
@@ -210,6 +212,12 @@
         return (minyan.round && minyan.round !== 'none' ? 'כ-' : '') + Math.abs(offset) + ' דקות ' + (offset < 0 ? 'לפני ' : 'אחרי ') + base;
     }
 
+    // סדר התצוגה: לפי השעה (אחרי חצות = סוף הלילה), וטקסט חופשי בסוף
+    function sortKey(row) {
+        var m = toMinutes(row.time);
+        return m === null ? 9999 : (m < 180 ? m + 1440 : m);
+    }
+
     // כל הטבלאות של דף בשבוע נתון. מניין שאין לו זמן (למשל צאת שבת שחסר בלוח) לא מוצג.
     // override ידני מדף הניהול (config.overrides[weekStart][minyanId]) גובר על החישוב
     function computeWeek(config, zmanim, pageId, weekStart) {
@@ -228,12 +236,13 @@
                     type: minyan.type,
                     time: display,
                     place: minyan.place || '',
-                    note: override ? '' : describeMinyan(minyan, weekly),
+                    note: minyan.title || (override ? '' : describeMinyan(minyan, weekly)),
                     status: r.status || null,
                     gaps: r.gaps || null,
                     overridden: !!override
                 };
-            }).filter(function (r) { return r.time !== ''; });
+            }).filter(function (r) { return r.time !== ''; })
+                .sort(function (a, b) { return sortKey(a) - sortKey(b); });
             return { id: table.id, title: table.title, rows: rows };
         });
 
@@ -273,7 +282,7 @@
     function normalizeMinyan(m) {
         var type = TYPES.indexOf(m.type) >= 0 ? m.type : 'fixed';
         var validId = typeof m.id === 'string' && /^[a-z0-9]{4,20}$/.test(m.id);
-        var out = { id: validId ? m.id : (Math.random().toString(36).slice(2) + '00000000').slice(0, 8), type: type, place: cleanStr(m.place, 100) };
+        var out = { id: validId ? m.id : (Math.random().toString(36).slice(2) + '00000000').slice(0, 8), type: type, title: cleanStr(m.title, 60), place: cleanStr(m.place, 100) };
         if (type === 'fixed') {
             var t = toMinutes(m.time);
             if (t === null || t >= 1440) throw new Error('שעה לא תקינה במניין קבוע: ' + (m.time || '(ריק)'));
@@ -319,17 +328,19 @@
         return cfg;
     }
 
-    // לדפי התפילה בדפדפן: טוען את ההגדרות ואת הלוח, ומחזיר את השבוע הנוכחי - או null אם
-    // החישוב האוטומטי לא הופעל לדף הזה (ואז הדף ממשיך לטעון מגיליונות גוגל כמו קודם)
+    // לדפי התפילה בדפדפן: טוען את ההגדרות ואת הלוח, ומחזיר את השבוע הנוכחי - או null אם הדף
+    // עדיין לא הועבר לזמנים מדף הניהול (ואז הוא נטען מגיליונות גוגל). תקלה בטעינה היא שגיאה
+    // ולא null, כדי שלא יוצגו בטעות זמנים ישנים מהגיליון
     function loadCurrentWeek(pageId) {
         return Promise.all([
             fetch('/.netlify/functions/get-prayer-config').then(function (r) { return r.json(); }),
             fetch('assets/zmanim.json?v=5787').then(function (r) { return r.json(); })
         ]).then(function (res) {
             var config = res[0] && res[0].config;
-            if (!config || !config.enabled || !config.enabled[pageId]) return null;
+            if (!config || !config.enabled) throw new Error('prayer config unavailable');
+            if (!config.enabled[pageId]) return null;
             var weekStart = currentWeekStart(res[1]);
-            if (!res[1].days[weekStart]) return null; // מחוץ לטווח הלוח
+            if (!res[1].days[weekStart]) throw new Error('week is outside zmanim.json');
             // דף שנשאר פתוח (למשל מסך בבית הכנסת) מתרענן לבד כשהשבוע מתחלף בצאת השבת
             setInterval(function () {
                 if (currentWeekStart(res[1]) !== weekStart) location.reload();
@@ -340,6 +351,7 @@
 
     return {
         loadCurrentWeek: loadCurrentWeek,
+        describeMinyan: describeMinyan,
         PAGES: PAGES,
         BASES: BASES,
         DEFAULT_WEEKLY: DEFAULT_WEEKLY,

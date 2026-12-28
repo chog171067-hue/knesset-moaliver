@@ -277,12 +277,24 @@
         .pr-page-tabs button.active { background: #1a365d; color: white; border-color: #1a365d; }
         .pr-table-block { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; background: #f7fafc; }
         .pr-table-block h4 { margin: 0 0 10px; color: #800020; font-size: 15px; }
-        .pr-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
-        .pr-row select, .pr-row input { padding: 7px; border: 1px solid #cbd5e0; border-radius: 6px; font-size: 13px; font-family: inherit; }
-        .pr-row input[type="number"] { width: 64px; }
-        .pr-row .pr-place { flex: 1 1 140px; min-width: 120px; }
-        .pr-row .pr-move { background: #edf2f7; border: 1px solid #cbd5e0; border-radius: 5px; cursor: pointer; padding: 4px 8px; font-size: 12px; }
-        .pr-row .pr-rule { font-size: 12px; color: #2b6cb0; background: #ebf8ff; border-radius: 5px; padding: 5px 8px; }
+        .pr-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+        .pr-now { flex: 0 0 84px; align-self: center; font-size: 25px; font-weight: bold; color: #1a365d; }
+        .pr-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+        .pr-field.wide { flex: 1 1 170px; }
+        .pr-field span { font-size: 12px; font-weight: bold; color: #4a5568; }
+        .pr-row select, .pr-row input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 7px; border: 1px solid #cbd5e0; border-radius: 6px; font-size: 14px; font-family: inherit; background: white; }
+        .pr-row input[type="number"] { width: 76px; }
+        .pr-row .remove-btn { min-height: 40px; }
+        .pr-when { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+        .pr-rule { font-size: 13px; color: #2b6cb0; background: #ebf8ff; border-radius: 5px; padding: 10px; }
+        .pr-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; margin: 10px 0 14px; border-radius: 8px; background: #fffaf0; border: 1px solid #ed8936; font-size: 14px; }
+        .pr-source.live { background: #f0fff4; border-color: #48bb78; }
+        .pr-source button { width: auto; margin: 0; padding: 10px 18px; font-size: 14px; }
+        .pr-savebar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0; background: white; z-index: 2; }
+        .pr-savebar span { color: #c05621; font-weight: bold; font-size: 14px; }
+        .pr-more { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; margin-top: 14px; }
+        .pr-more summary { cursor: pointer; font-weight: bold; color: #1a365d; }
+        .pt-time small { display: block; font-size: 12px; font-weight: normal; color: #80590f; }
         .pr-preview td { vertical-align: top; font-size: 13px; }
         .pr-preview .pr-line { white-space: nowrap; }
         .pr-preview .pr-line.weekly { cursor: pointer; text-decoration: underline dotted; }
@@ -336,8 +348,7 @@
                 <li><button class="nav-btn" data-tab="tab-library" onclick="switchAdminTab('tab-library')"><span class="icon">🖥️</span> קיוסק ספרייה</button></li>
                 <li><button class="nav-btn" data-tab="tab-donation" onclick="switchAdminTab('tab-donation')"><span class="icon">🎗️</span> ערב התרמה</button></li>
                 <li><button class="nav-btn" data-tab="tab-news" onclick="switchAdminTab('tab-news')"><span class="icon">📢</span> מהנעשה ונשמע</button></li>
-                <li><button class="nav-btn" data-tab="tab-prayers" onclick="switchAdminTab('tab-prayers')"><span class="icon">🕰️</span> הגדרת תפילות</button></li>
-                <li><button class="nav-btn" data-tab="tab-prayer-test" onclick="switchAdminTab('tab-prayer-test')"><span class="icon">🧪</span> בדיקת זמנים</button></li>
+                <li><button class="nav-btn" data-tab="tab-prayers" onclick="switchAdminTab('tab-prayers')"><span class="icon">🕰️</span> זמני התפילות</button></li>
             </ul>
 
             <div class="sidebar-logout">
@@ -851,16 +862,31 @@
                 </div>
             </div>
 
-            <!-- טאב: בדיקת זמנים - דפי ימות החול והשבתות כפי שייראו עם הזמנים המחושבים, רק למנהל -->
-            <div class="panel" id="tab-prayer-test">
-                <h2>בדיקת זמנים - הזמנים המחושבים</h2>
+            <!-- טאב: זמני התפילות - המקור לזמנים באתר ובמייל (החישוב: assets/prayer-schedule.js) -->
+            <div class="panel" id="tab-prayers">
+                <h2>זמני התפילות</h2>
                 <p class="panel-desc">
-                    כאן רואים את דפי ימות החול והשבתות כפי שייראו עם הזמנים המחושבים מהגדרות הטאב "הגדרת תפילות"
-                    (כולל שינויים שעוד לא נשמרו). <b>הדף הזה גלוי רק לך</b> - באתר ובמייל ממשיכים להופיע הזמנים מגיליון גוגל.
-                    כברירת מחדל מוצג השבוע שהאתר היה מציג עכשיו (מתחלף בצאת השבת).
+                    כאן מזינים את כל התפילות. <b>שעה קבועה</b> - כותבים את השעה. <b>לפי זמן הלכתי</b> - בוחרים את הזמן, והשעה מחושבת לבד
+                    לכל שבוע לפי לוח עתים לבינה. התפילות מסודרות באתר לפי השעה, והשבוע מתחלף בצאת השבת.
                 </p>
-                <div id="ptLoading" class="loading">טוען...</div>
-                <div id="ptContent" style="display:none;">
+
+                <div id="prLoading" class="loading">טוען את התפילות...</div>
+                <div id="prContent" style="display:none;">
+                    <div class="pr-page-tabs">
+                        <button class="history-btn" data-prpage="yemothachol" onclick="prSelectPage('yemothachol')">ימות החול</button>
+                        <button class="history-btn" data-prpage="shabbat" onclick="prSelectPage('shabbat')">שבת</button>
+                    </div>
+                    <div class="pr-source" id="prSource"></div>
+                    <div id="prEditor"></div>
+
+                    <div class="pr-savebar">
+                        <button class="btn" id="prSaveBtn" onclick="savePrayerConfig()" style="width:auto; margin:0; padding:12px 30px;">שמירה</button>
+                        <span id="prDirty" style="display:none;">יש שינויים שעוד לא נשמרו</span>
+                    </div>
+                    <div class="form-error" id="prError"></div>
+                    <div class="success-box" id="prSuccess"></div>
+
+                    <h3 class="section-title">כך זה ייראה באתר</h3>
                     <div class="pt-nav">
                         <button class="history-btn" style="margin-bottom:0;" onclick="ptMoveWeek(-1)">→ שבוע קודם</button>
                         <button class="history-btn" style="margin-bottom:0;" onclick="ptMoveWeek(0)">השבוע הנוכחי</button>
@@ -868,22 +894,24 @@
                     </div>
                     <div class="pt-caption" id="ptCaption"></div>
                     <div id="ptPages"></div>
-                </div>
-            </div>
 
-            <!-- טאב: הגדרת תפילות (זמנים אוטומטיים - ראו assets/prayer-schedule.js) -->
-            <div class="panel" id="tab-prayers">
-                <h2>הגדרת תפילות - זמנים אוטומטיים</h2>
-                <p class="panel-desc">
-                    כאן מגדירים פעם אחת את כל המניינים, והאתר מחשב לבד את הזמנים של כל שבוע לפי לוח עתים לבינה
-                    (נץ, שקיעה, סוף זמן ק"ש וצאת השבת - בדקות שלמות).
-                    <b>בשלב הבדיקה האתר והמייל ממשיכים להציג את הזמנים מגיליון גוגל</b> - את הזמנים המחושבים רואים רק כאן,
-                    בתצוגה המקדימה לכל השנה ובטאב "בדיקת זמנים".
-                </p>
+                    <details class="pr-more">
+                        <summary>כל השנה, ושינוי שעה לשבוע מסוים</summary>
+                        <div class="pr-legend">
+                            ✓ בתוך הכלל &nbsp;·&nbsp; ⓘ יום אחד חריג (בתוך המותר) &nbsp;·&nbsp; ⚠ כמה ימים מחוץ לכלל - כדאי לבדוק
+                            <br>לחיצה על שעה מחושבת (עם קו מנוקד) קובעת לשבוע הזה שעה ידנית, שמסומנת ✎ בכתום. בסוף לוחצים "שמירה".
+                        </div>
+                        <div class="table-scroll">
+                            <table class="history-table pr-preview">
+                                <thead id="prPreviewHead"></thead>
+                                <tbody id="prPreviewBody"></tbody>
+                            </table>
+                        </div>
+                    </details>
 
-                <div id="prLoading" class="loading">טוען הגדרות...</div>
-                <div id="prContent" style="display:none;">
-                    <h3 class="section-title" style="margin-top:0; border-top:none; padding-top:0;">מנחה וערבית שבועיות (ימים א'-ה')</h3>
+                    <details class="pr-more">
+                        <summary>האלגוריתם של מנחה וערבית (ימים א'-ה')</summary>
+                        <p class="panel-desc">המספרים של החישוב השבועי. אין צורך לגעת בהם בשימוש רגיל.</p>
                     <div class="pr-weekly-grid">
                         <h4>מנחה: לפני השקיעה המוקדמת בשבוע, מעוגל כלפי מטה</h4>
                         <div class="field"><label>דקות לפני השקיעה המוקדמת</label><input type="number" min="0" max="120" data-weekly="minchaBefore" oninput="prSetWeekly(this)"></div>
@@ -895,29 +923,7 @@
                         <div class="field"><label>יום אחד חריג - עד כמה דקות</label><input type="number" min="0" max="120" data-weekly="maarivSingleDayMax" oninput="prSetWeekly(this)"></div>
                         <div class="field"><label>עיגול לכפולה של (דקות)</label><input type="number" min="1" max="60" data-weekly="step" oninput="prSetWeekly(this)"></div>
                     </div>
-
-                    <h3 class="section-title">המניינים</h3>
-                    <div class="pr-page-tabs">
-                        <button class="history-btn" data-prpage="yemothachol" onclick="prSelectPage('yemothachol')">ימות החול</button>
-                        <button class="history-btn" data-prpage="shabbat" onclick="prSelectPage('shabbat')">שבתות</button>
-                    </div>
-                    <div id="prEditor"></div>
-
-                    <button class="btn" id="prSaveBtn" onclick="savePrayerConfig()" style="width:auto; padding:12px 30px;">שמירת ההגדרות</button>
-                    <div class="form-error" id="prError"></div>
-                    <div class="success-box" id="prSuccess"></div>
-
-                    <h3 class="section-title">תצוגה מקדימה לכל השנה - <span id="prPreviewTitle"></span></h3>
-                    <div class="pr-legend">
-                        ✓ בתוך הכלל &nbsp;·&nbsp; ⓘ יום אחד חריג (בתוך המותר) &nbsp;·&nbsp; ⚠ כמה ימים מחוץ לכלל - כדאי לבדוק
-                        <br>לחיצה על זמן של מנחה/ערבית שבועית מאפשרת לקבוע לשבוע הזה שעה ידנית (מסומן ✎ בכתום). התצוגה מתעדכנת מיד, ונשמרת בלחיצה על "שמירת ההגדרות".
-                    </div>
-                    <div class="table-scroll">
-                        <table class="history-table pr-preview">
-                            <thead id="prPreviewHead"></thead>
-                            <tbody id="prPreviewBody"></tbody>
-                        </table>
-                    </div>
+                    </details>
                 </div>
             </div>
         </section>
@@ -975,7 +981,7 @@
 </div>
 
 <script src="assets/auth-widget.js?v=4"></script>
-<script src="assets/prayer-schedule.js?v=2"></script>
+<script src="assets/prayer-schedule.js?v=3"></script>
 <script>
     const ADMIN_TZ = '207139759';
     let usersData = [];
@@ -1027,7 +1033,6 @@
         if (tabId === 'tab-donation' && !donationLoaded) { donationLoaded = true; fetchDonationProfiles(); }
         if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); fetchFlashes(); }
         if (tabId === 'tab-prayers' && !prayersLoaded) { prayersLoaded = true; fetchPrayerConfig(); }
-        if (tabId === 'tab-prayer-test') openPrayerTest();
 
         if (tabId === 'tab-gabai') {
             fetchGabaiThreads();
@@ -3389,19 +3394,18 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     let prConfig = null, prZmanim = null, prPage = 'yemothachol';
 
     const PR_TYPE_LABELS = {
-        fixed: 'שעה קבועה', zman: 'לפי זמן היום', weeklyMincha: 'מנחה שבועית (כלל השקיעה)',
-        weeklyMaariv: 'ערבית שבועית (כלל השקיעה)', text: 'טקסט חופשי'
+        fixed: 'שעה קבועה', zman: 'לפי זמן הלכתי', weeklyMincha: 'מנחה לפי האלגוריתם השבועי',
+        weeklyMaariv: 'ערבית לפי האלגוריתם השבועי', text: 'טקסט במקום שעה'
     };
+    let prDirty = false;
+    function prSetDirty(value) {
+        prDirty = value;
+        document.getElementById('prDirty').style.display = value ? 'inline' : 'none';
+    }
+    window.addEventListener('beforeunload', e => { if (prDirty) e.preventDefault(); });
     const PR_STATUS_ICONS = { ok: '✓', single: 'ⓘ', warn: '⚠' };
 
-    // טעינה אחת משותפת לשני הטאבים (הגדרת תפילות ובדיקת זמנים)
-    let prLoadPromise = null;
-    function fetchPrayerConfig() {
-        if (!prLoadPromise) prLoadPromise = loadPrayerConfig();
-        return prLoadPromise;
-    }
-
-    async function loadPrayerConfig() {
+    async function fetchPrayerConfig() {
         try {
             const [result, zmanim] = await Promise.all([
                 authedFetch('/.netlify/functions/admin-prayer-config', { method: 'GET' }),
@@ -3414,27 +3418,12 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             renderPrayerSettings();
         } catch (err) {
             document.getElementById('prLoading').innerText = 'שגיאה בטעינת ההגדרות: ' + err.message;
-            prLoadPromise = null;
             prayersLoaded = false;
-            throw err;
         }
     }
 
-    // ---- טאב בדיקת זמנים ----
+    // ---- תצוגה של שבוע אחד, כמו באתר ----
     let ptWeekStart = null;
-
-    async function openPrayerTest() {
-        try {
-            await fetchPrayerConfig();
-        } catch (err) {
-            document.getElementById('ptLoading').innerText = 'שגיאה בטעינת ההגדרות: ' + err.message;
-            return;
-        }
-        prayersLoaded = true;
-        document.getElementById('ptLoading').style.display = 'none';
-        document.getElementById('ptContent').style.display = 'block';
-        renderPrayerTest();
-    }
 
     function ptMoveWeek(delta) {
         const current = PrayerSchedule.currentWeekStart(prZmanim);
@@ -3442,18 +3431,19 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         if (!prZmanim.days[next] || !prZmanim.days[PrayerSchedule.addDays(next, 6)]) { alert('אין נתונים בלוח לשבוע הזה'); return; }
         ptWeekStart = next;
         renderPrayerTest();
+        renderPrayerRowTimes();
     }
 
     function renderPrayerTest() {
         const weekStart = ptWeekStart || PrayerSchedule.currentWeekStart(prZmanim);
         const isCurrent = weekStart === PrayerSchedule.currentWeekStart(prZmanim);
         let caption = '';
-        document.getElementById('ptPages').innerHTML = Object.keys(PrayerSchedule.PAGES).map(pageId => {
+        document.getElementById('ptPages').innerHTML = [prPage].map(pageId => {
             const week = PrayerSchedule.computeWeek(prConfig, prZmanim, pageId, weekStart);
             caption = (week.parasha ? 'שבוע פרשת ' + week.parasha + ' · ' : '') + week.hebrewRange.filter(Boolean).join(' - ')
                 + ` (${prFormatDate(weekStart)}-${prFormatDate(PrayerSchedule.addDays(weekStart, 6))})` + (isCurrent ? ' - השבוע הנוכחי' : '');
             const boxes = week.tables.map(t => {
-                const rows = t.rows.map(r => `<tr><td class="pt-time">${escapeHtml(r.time)}</td><td>${escapeHtml(r.place)}</td></tr>`).join('')
+                const rows = t.rows.map(r => `<tr><td class="pt-time">${r.note ? `<small>${escapeHtml(r.note)}</small>` : ''}${escapeHtml(r.time)}</td><td>${escapeHtml(r.place)}</td></tr>`).join('')
                     || '<tr><td colspan="2" style="color:#718096;">אין מניינים מוגדרים</td></tr>';
                 return `<div class="pt-box"><h4>${escapeHtml(t.title)}</h4><table><thead><tr><th>שעה</th><th>מיקום</th></tr></thead><tbody>${rows}</tbody></table></div>`;
             }).join('');
@@ -3470,15 +3460,41 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     function prSelectPage(pageId) {
         prPage = pageId;
         document.querySelectorAll('[data-prpage]').forEach(b => b.classList.toggle('active', b.dataset.prpage === pageId));
+        renderPrayerSource();
         renderPrayerEditor();
         renderPrayerPreview();
+    }
+
+    // מאיפה האתר והמייל לוקחים כרגע את הזמנים של הדף הזה, וכפתור המעבר
+    function renderPrayerSource() {
+        const live = prConfig.enabled[prPage], label = escapeHtml(PrayerSchedule.PAGES[prPage].label);
+        const box = document.getElementById('prSource');
+        box.classList.toggle('live', live);
+        box.innerHTML = live
+            ? `<span><b>${label}: האתר והמייל מציגים את התפילות מהעמוד הזה.</b> כל שמירה מתעדכנת באתר תוך כדקה.</span>
+               <button class="history-btn" onclick="prSetSource(false)">חזרה לגיליון גוגל</button>`
+            : `<span><b>${label}: האתר עדיין מציג את הזמנים מגיליון גוגל.</b> בדקו שהכול נכון למטה, ואז עברו.</span>
+               <button class="btn" onclick="prSetSource(true)">מעבר לזמנים מהעמוד הזה</button>`;
+    }
+
+    async function prSetSource(live) {
+        const page = PrayerSchedule.PAGES[prPage];
+        if (live) {
+            const empty = page.tables.filter(t => !prList(t.id).length).map(t => t.title);
+            if (empty.length === page.tables.length) { alert('עוד לא הוזנו תפילות. הוסיפו תפילות ואז עברו.'); return; }
+            const missing = empty.length ? `\n\nשימו לב, אין עדיין תפילות ב: ${empty.join(', ')}. באתר ייכתב שם "הזמנים יפורסמו בקרוב".` : '';
+            if (!confirm(`להציג לכל המבקרים את זמני ${page.label} מהעמוד הזה, במקום מגיליון גוגל?${missing}`)) return;
+        } else if (!confirm(`להחזיר את זמני ${page.label} באתר לגיליון גוגל? התפילות שהוזנו כאן יישארו שמורות.`)) return;
+        const before = prConfig;
+        prConfig = Object.assign({}, prConfig, { enabled: Object.assign({}, prConfig.enabled, { [prPage]: live }) });
+        if (!await savePrayerConfig()) { prConfig = before; renderPrayerSource(); }
     }
 
     function prSetWeekly(input) {
         const n = Number(input.value);
         if (input.value === '' || !isFinite(n)) return; // באמצע הקלדה
         prConfig.weekly[input.dataset.weekly] = n;
-        renderPrayerPreview();
+        prChanged();
     }
 
     function prList(tableId) {
@@ -3499,12 +3515,12 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         const page = PrayerSchedule.PAGES[prPage];
         document.getElementById('prEditor').innerHTML = page.tables.map(table => {
             const rows = prList(table.id).map((m, i) => prRowHtml(table, m, i)).join('')
-                || '<div style="color:#718096; font-size:13px; margin-bottom:8px;">אין עדיין מניינים בטבלה הזו.</div>';
+                || '<div style="color:#718096; font-size:14px; margin-bottom:8px;">אין עדיין תפילות בקטגוריה הזו.</div>';
             return `
                 <div class="pr-table-block">
                     <h4>${escapeHtml(table.title)}</h4>
                     ${rows}
-                    <button class="history-btn" style="margin-bottom:0;" onclick="prAddRow('${table.id}')">➕ הוספת מניין</button>
+                    <button class="history-btn" style="margin-bottom:0;" onclick="prAddRow('${table.id}')">➕ הוספת תפילה</button>
                 </div>`;
         }).join('');
     }
@@ -3516,74 +3532,93 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     function prRowHtml(table, m, i) {
         const at = `'${table.id}', ${i}`;
         const types = Object.assign({}, PR_TYPE_LABELS);
-        if (table.day !== 'week') { delete types.weeklyMincha; delete types.weeklyMaariv; }
+        // האלגוריתם השבועי מוצע רק בקטגוריה שלו בימות החול
+        if (m.type !== 'weeklyMincha' && !(table.day === 'week' && table.id === 'mincha')) delete types.weeklyMincha;
+        if (m.type !== 'weeklyMaariv' && !(table.day === 'week' && table.id === 'maariv')) delete types.weeklyMaariv;
+        const categories = Object.fromEntries(PrayerSchedule.PAGES[prPage].tables.map(t => [t.id, t.title]));
+        const field = (label, html, cls = '') => `<label class="pr-field ${cls}"><span>${label}</span>${html}</label>`;
         let detail = '';
         if (m.type === 'fixed') {
-            detail = `<input type="time" value="${prAttr(m.time || '')}" oninput="prSetField(${at}, 'time', this.value)">`;
+            detail = field('השעה', `<input type="time" value="${prAttr(m.time || '')}" oninput="prSetField(${at}, 'time', this.value)">`);
         } else if (m.type === 'text') {
-            detail = `<input type="text" maxlength="60" placeholder="לדוגמה: נץ החמה" value="${prAttr(m.text || '')}" oninput="prSetField(${at}, 'text', this.value)">`;
+            detail = field('הטקסט', `<input type="text" maxlength="60" placeholder="לדוגמה: נץ החמה" value="${prAttr(m.text || '')}" oninput="prSetField(${at}, 'text', this.value)">`);
         } else if (m.type === 'zman') {
             const offset = Number(m.offset) || 0;
-            detail = `
-                <input type="number" min="0" max="600" value="${Math.abs(offset)}" title="דקות" oninput="prSetOffset(${at}, this.value, null)"> דק'
-                <select onchange="prSetOffset(${at}, null, this.value)">${prOptions({ before: 'לפני', after: 'אחרי' }, offset < 0 ? 'before' : 'after')}</select>
-                <select onchange="prSetField(${at}, 'base', this.value)">${prOptions(PrayerSchedule.BASES, m.base || 'sunset')}</select>
-                ${table.day === 'week' ? `<select title="איזה יום בשבוע קובע" onchange="prSetField(${at}, 'weekDay', this.value)">${prOptions({ earliest: 'לפי המוקדם בשבוע', latest: 'לפי המאוחר בשבוע' }, m.weekDay || 'earliest')}</select>` : ''}
-                <select onchange="prSetField(${at}, 'round', this.value)">${prOptions({ none: 'בלי עיגול', down: 'עיגול למטה', up: 'עיגול למעלה', nearest: 'עיגול לקרוב' }, m.round || 'none')}</select>
-                ${m.round && m.round !== 'none' ? `<select onchange="prSetField(${at}, 'step', Number(this.value))">${prOptions({ 1: 'לדקה', 5: 'ל-5 דק\'', 10: 'ל-10 דק\'', 15: 'לרבע שעה' }, String(m.step || 5))}</select>` : ''}`;
+            detail = field('דקות', `<input type="number" min="0" max="600" value="${Math.abs(offset)}" oninput="prSetOffset(${at}, this.value, null)">`)
+                + field('לפני / אחרי', `<select onchange="prSetOffset(${at}, null, this.value)">${prOptions({ before: 'לפני', after: 'אחרי' }, prDirection(m))}</select>`)
+                + field('הזמן ההלכתי', `<select onchange="prSetField(${at}, 'base', this.value)">${prOptions(PrayerSchedule.BASES, m.base || 'sunset')}</select>`)
+                + (table.day === 'week' ? field('היום שקובע לכל השבוע', `<select onchange="prSetField(${at}, 'weekDay', this.value)">${prOptions({ earliest: 'הזמן המוקדם בשבוע', latest: 'הזמן המאוחר בשבוע' }, m.weekDay || 'earliest')}</select>`) : '')
+                + field('עיגול', `<select onchange="prSetField(${at}, 'round', this.value)">${prOptions({ none: 'בלי עיגול', down: 'למטה', up: 'למעלה', nearest: 'לקרוב' }, m.round || 'none')}</select>`)
+                + (m.round && m.round !== 'none' ? field('לכפולה של', `<select onchange="prSetField(${at}, 'step', Number(this.value))">${prOptions({ 1: 'דקה', 5: '5 דקות', 10: '10 דקות', 15: 'רבע שעה' }, String(m.step || 5))}</select>`) : '');
         } else {
             const w = prConfig.weekly;
-            detail = m.type === 'weeklyMincha'
-                ? `<span class="pr-rule">${w.minchaBefore} דק' לפני השקיעה המוקדמת, עד ${w.minchaMaxBefore} לפני (יום חריג עד ${w.minchaSingleDayMax})</span>`
-                : `<span class="pr-rule">${w.maarivAfter} דק' אחרי השקיעה המאוחרת, עד ${w.maarivMaxAfter} אחרי (יום חריג עד ${w.maarivSingleDayMax})</span>`;
+            detail = `<span class="pr-rule">${m.type === 'weeklyMincha'
+                ? `${w.minchaBefore} דק' לפני השקיעה המוקדמת, עד ${w.minchaMaxBefore} לפני (יום חריג עד ${w.minchaSingleDayMax})`
+                : `${w.maarivAfter} דק' אחרי השקיעה המאוחרת, עד ${w.maarivMaxAfter} אחרי (יום חריג עד ${w.maarivSingleDayMax})`}</span>`;
         }
         return `
             <div class="pr-row">
-                <button class="pr-move" title="למעלה" onclick="prMoveRow(${at}, -1)">▲</button>
-                <button class="pr-move" title="למטה" onclick="prMoveRow(${at}, 1)">▼</button>
-                <select onchange="prSetField(${at}, 'type', this.value)">${prOptions(types, m.type)}</select>
-                ${detail}
-                <input type="text" class="pr-place" maxlength="100" placeholder="מקום" value="${prAttr(m.place || '')}" oninput="prSetField(${at}, 'place', this.value)">
-                <button class="remove-btn" onclick="prRemoveRow(${at})">✕</button>
+                <div class="pr-now" title="השעה בשבוע שמוצג למטה" data-prnow="${prAttr(m.id)}"></div>
+                ${field('קטגוריה', `<select onchange="prSetCategory(${at}, this.value)">${prOptions(categories, table.id)}</select>`)}
+                ${field('כותרת מעל השעה', `<input type="text" maxlength="60" data-prtitle="${prAttr(m.id)}" value="${prAttr(m.title || '')}" oninput="prSetField(${at}, 'title', this.value)">`, 'wide')}
+                ${field('מיקום', `<input type="text" maxlength="100" value="${prAttr(m.place || '')}" oninput="prSetField(${at}, 'place', this.value)">`, 'wide')}
+                <button class="remove-btn" onclick="prRemoveRow(${at})">מחיקה</button>
+                <div class="pr-when">
+                    ${field('איך נקבעת השעה', `<select onchange="prSetField(${at}, 'type', this.value)">${prOptions(types, m.type)}</select>`)}
+                    ${detail}
+                </div>
             </div>`;
     }
 
-    function prAddRow(tableId) {
-        prList(tableId).push({ id: prNewId(), type: 'fixed', time: '', place: '' });
+    // כשיש 0 דקות אין סימן שממנו אפשר להסיק לפני/אחרי, ולכן הבחירה נשמרת בשדה זמני
+    // (השרת לא שומר אותו)
+    function prDirection(m) {
+        const offset = Number(m.offset) || 0;
+        return offset ? (offset < 0 ? 'before' : 'after') : (m.direction || 'before');
+    }
+
+    function prSetCategory(tableId, i, target) {
+        const [m] = prList(tableId).splice(i, 1);
+        if (m.type === 'weeklyMincha' || m.type === 'weeklyMaariv') Object.assign(m, { type: 'fixed', time: '' });
+        prList(target).push(m);
         renderPrayerEditor();
+        prChanged();
+    }
+
+    function prChanged() {
+        prSetDirty(true);
+        renderPrayerPreview();
+    }
+
+    function prAddRow(tableId) {
+        prList(tableId).push({ id: prNewId(), type: 'fixed', title: '', time: '', place: '' });
+        renderPrayerEditor();
+        prChanged();
     }
 
     function prSetField(tableId, i, field, value) {
         const m = prList(tableId)[i];
         m[field] = value;
-        if (field === 'type' && value === 'zman') Object.assign(m, { base: m.base || 'sunset', offset: m.offset || 0, round: m.round || 'none', step: m.step || 5, weekDay: m.weekDay || 'earliest' });
+        if (field === 'type' && value === 'zman') Object.assign(m, { base: m.base || (/^shacharit/.test(tableId) ? 'netz' : 'sunset'), offset: m.offset || 0, round: m.round || 'none', step: m.step || 5, weekDay: m.weekDay || 'earliest' });
         if (field === 'type' || field === 'round') renderPrayerEditor();
-        renderPrayerPreview();
+        prChanged();
     }
 
     function prSetOffset(tableId, i, minutes, direction) {
         const m = prList(tableId)[i];
         const current = Number(m.offset) || 0;
         const abs = minutes !== null ? Math.abs(Number(minutes) || 0) : Math.abs(current);
-        const dir = direction !== null ? direction : (current < 0 ? 'before' : 'after');
+        const dir = direction !== null ? direction : prDirection(m);
+        m.direction = dir;
         m.offset = dir === 'before' ? -abs : abs;
-        renderPrayerPreview();
-    }
-
-    function prMoveRow(tableId, i, delta) {
-        const list = prList(tableId);
-        const j = i + delta;
-        if (j < 0 || j >= list.length) return;
-        [list[i], list[j]] = [list[j], list[i]];
-        renderPrayerEditor();
-        renderPrayerPreview();
+        prChanged();
     }
 
     function prRemoveRow(tableId, i) {
-        if (!confirm('למחוק את המניין הזה?')) return;
+        if (!confirm('למחוק את התפילה הזו?')) return;
         prList(tableId).splice(i, 1);
         renderPrayerEditor();
-        renderPrayerPreview();
+        prChanged();
     }
 
     function prFormatDate(iso) {
@@ -3596,14 +3631,15 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     // בתצוגה המקדימה מניין קבוע עם שעה ריקה (בעריכה) פשוט לא מוצג, ולכן היא לא נופלת על קלט חלקי
     function renderPrayerPreview() {
         const page = PrayerSchedule.PAGES[prPage];
-        document.getElementById('prPreviewTitle').innerText = page.label;
+        renderPrayerTest();
+        renderPrayerRowTimes();
         document.getElementById('prPreviewHead').innerHTML = '<tr><th>שבוע</th>' + page.tables.map(t => `<th>${escapeHtml(t.title)}</th>`).join('') + '</tr>';
 
         const current = PrayerSchedule.currentWeekStart(prZmanim);
         const weeks = PrayerSchedule.computeYear(prConfig, prZmanim, prPage);
         document.getElementById('prPreviewBody').innerHTML = weeks.map(week => {
             const cells = week.tables.map(t => '<td>' + t.rows.map(r => {
-                const weekly = r.type === 'weeklyMincha' || r.type === 'weeklyMaariv';
+                const weekly = r.type !== 'fixed' && r.type !== 'text';
                 const icon = r.overridden ? '✎' : (r.status ? PR_STATUS_ICONS[r.status] : '');
                 const tip = r.gaps ? `הפרש מהשקיעה בימים א'-ה' (דקות): ${r.gaps.join(', ')}` : '';
                 const cls = 'pr-line' + (weekly ? ' weekly' : '') + (r.overridden ? ' overridden' : '');
@@ -3617,6 +3653,18 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         }).join('');
     }
 
+    // השעה בפועל ליד כל שורה בעורך, והכותרת האוטומטית כרמז בשדה הכותרת - בלי לצייר מחדש את השדות
+    function renderPrayerRowTimes() {
+        const week = PrayerSchedule.computeWeek(prConfig, prZmanim, prPage, ptWeekStart || PrayerSchedule.currentWeekStart(prZmanim));
+        const times = {};
+        week.tables.forEach(t => t.rows.forEach(r => { times[r.minyanId] = r.time; }));
+        document.querySelectorAll('[data-prnow]').forEach(e => { e.innerText = times[e.dataset.prnow] || '--:--'; });
+        PrayerSchedule.PAGES[prPage].tables.forEach(t => prList(t.id).forEach(m => {
+            const input = document.querySelector(`[data-prtitle="${m.id}"]`);
+            if (input) input.placeholder = PrayerSchedule.describeMinyan(m, prConfig.weekly) || 'לא חובה';
+        }));
+    }
+
     function prOverride(weekStart, minyanId) {
         const overrides = prConfig.overrides[weekStart] || {};
         const value = prompt('שעה ידנית לשבוע הזה (למשל 18:20). להחזרת החישוב האוטומטי - השאירו ריק:', overrides[minyanId] || '');
@@ -3627,7 +3675,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         else delete overrides[minyanId];
         if (Object.keys(overrides).length) prConfig.overrides[weekStart] = overrides;
         else delete prConfig.overrides[weekStart];
-        renderPrayerPreview();
+        prChanged();
     }
 
     async function savePrayerConfig() {
@@ -3638,11 +3686,11 @@ if (!/^[0-9]{5,9}$/.test(username)) {
 
         for (const pageId of Object.keys(PrayerSchedule.PAGES)) {
             for (const table of PrayerSchedule.PAGES[pageId].tables) {
-                const bad = ((prConfig.pages[pageId] || {})[table.id] || []).find(m => m.type === 'fixed' && !m.time);
+                const bad = ((prConfig.pages[pageId] || {})[table.id] || []).find(m => (m.type === 'fixed' && !m.time) || (m.type === 'text' && !(m.text || '').trim()));
                 if (bad) {
-                    errorDiv.innerText = `יש מניין קבוע בלי שעה בטבלה "${table.title}" (${PrayerSchedule.PAGES[pageId].label})`;
+                    errorDiv.innerText = `לא נשמר: יש תפילה בלי שעה ב"${table.title}" (${PrayerSchedule.PAGES[pageId].label})`;
                     errorDiv.style.display = 'block';
-                    return;
+                    return false;
                 }
             }
         }
@@ -3654,19 +3702,22 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             const result = await authedFetch('/.netlify/functions/admin-prayer-config', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                // שלב בדיקה: הזמנים המחושבים לא מופעלים באתר ובמייל (הם ממשיכים מגיליון גוגל)
-                body: JSON.stringify({ config: Object.assign({}, prConfig, { enabled: { yemothachol: false, shabbat: false } }) })
+                body: JSON.stringify({ config: prConfig })
             });
             prConfig = result.config;
             renderPrayerSettings();
-            successDiv.innerText = '✅ ההגדרות נשמרו. האתר עדיין מציג את הזמנים מגיליון גוגל - את הזמנים המחושבים רואים בטאב "בדיקת זמנים".';
+            prSetDirty(false);
+            const live = Object.keys(prConfig.enabled).filter(id => prConfig.enabled[id]).map(id => PrayerSchedule.PAGES[id].label);
+            successDiv.innerText = 'נשמר.' + (live.length ? ` מוצג באתר: ${live.join(', ')}.` : ' האתר עדיין מציג את הזמנים מגיליון גוגל.');
             successDiv.style.display = 'block';
+            return true;
         } catch (err) {
             errorDiv.innerText = err.message;
             errorDiv.style.display = 'block';
+            return false;
         } finally {
             btn.disabled = false;
-            btn.innerText = 'שמירת ההגדרות';
+            btn.innerText = 'שמירה';
         }
     }
 </script>
