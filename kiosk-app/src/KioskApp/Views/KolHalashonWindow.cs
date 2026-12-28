@@ -13,7 +13,8 @@ namespace KioskApp.Views
 {
     /// <summary>
     /// "קול הלשון" - האתר של קול הלשון בחלון נעול של הקיוסק (בלי צורה של דפדפן):
-    /// - גלישה רק ל-www.kolhalashon.com; קישורים לאתרים אחרים וחלונות קופצים - נחסמים.
+    /// - גלישה רק ל-www.kolhalashon.com ולחנות (shop.kolhalashon.com); קישורים לאתרים אחרים
+    ///   נחסמים, וקישורים שנפתחים בכרטיסייה חדשה (למשל החנות) - נפתחים באותו חלון.
     ///   דפי החשבון (אזור אישי, פרטים, התנתקות, כניסה, הרשמה, שחזור) - חסומים, חוץ ממשתמש
     ///   "מורשה יציאה" (מצב ניהול), שמחבר פעם אחת את חשבון בית הכנסת.
     /// - בלי השמעה: כל בקשה של נגן (שמע / וידאו / שידור חי) נחסמת. הורדה היא בקשה אחרת ועוברת.
@@ -32,6 +33,8 @@ namespace KioskApp.Views
             "/personalarea", "/login", "/register", "/restoreuser", "/resetpassword", "/newpassword",
             "/torabank", "/accounts/signout", "androidpublickiosk"
         };
+
+        private const string ShopHost = "shop.kolhalashon.com";
 
         private static KolHalashonWindow? _instance;
 
@@ -252,7 +255,9 @@ namespace KioskApp.Views
                 foreach (var c in cookies)
                 {
                     var domain = c.Domain.TrimStart('.').ToLowerInvariant();
-                    var ours = domain == "kolhalashon.com" || domain.EndsWith(".kolhalashon.com");
+                    // נשמרות רק העוגיות של האתר עצמו (החיבור לחשבון בית הכנסת). של החנות - נמחקות,
+                    // כדי שמשתמש שהתחבר בחנות לחשבון שלו לא יישאר מחובר למשתמש הבא
+                    var ours = domain == "kolhalashon.com" || domain == "www.kolhalashon.com";
                     // "מצב עמדה" של האתר - לא מפעילים בלי אישור של קול הלשון
                     if (!ours || c.Name.Equals("app-public-kiosk", StringComparison.OrdinalIgnoreCase))
                         core.CookieManager.DeleteCookie(c);
@@ -274,9 +279,11 @@ namespace KioskApp.Views
             if (_adminMode)
             {
                 // ניהול: גם דפי החשבון וכניסה עם גוגל
-                return host == "www.kolhalashon.com" || host == "kolhalashon.com"
+                return host == "www.kolhalashon.com" || host == "kolhalashon.com" || host == ShopHost
                        || host == "accounts.google.com" || host.EndsWith(".google.com") || host.EndsWith(".gstatic.com");
             }
+            // החנות של קול הלשון - מותרת (נפתחת באותו חלון)
+            if (host == ShopHost) return true;
             if (host != "www.kolhalashon.com" && host != "kolhalashon.com") return false;
             return !BlockedPaths.Any(p => path.Contains(p));
         }
