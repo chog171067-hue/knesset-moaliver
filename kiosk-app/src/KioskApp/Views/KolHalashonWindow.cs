@@ -218,6 +218,14 @@ namespace KioskApp.Views
                 };
                 core.NewWindowRequested += (_, e) =>
                 {
+                    // ניהול: חלון קופץ אמיתי - הכניסה עם גוגל נפתחת בחלון נפרד ומחזירה תשובה לחלון
+                    // שפתח אותה; פתיחה באותו חלון שוברת את הכניסה
+                    if (_adminMode)
+                    {
+                        App.LogInfo($"קול הלשון (ניהול): חלון קופץ: {e.Uri}");
+                        _ = OpenAdminPopupAsync(core, e);
+                        return;
+                    }
                     e.Handled = true; // אין חלונות חדשים - רק באותו חלון, ורק לכתובת מותרת
                     if (IsAllowed(e.Uri)) core.Navigate(e.Uri);
                     else App.LogInfo($"קול הלשון: נחסם חלון חדש לכתובת: {e.Uri}");
@@ -269,6 +277,45 @@ namespace KioskApp.Views
             }
         }
 
+        /// <summary>
+        /// ניהול: חלון קופץ (למשל הכניסה עם גוגל) בחלון נפרד של הקיוסק, מעל החלון הזה - חלון
+        /// הדפדפן הרגיל היה נפתח מאחורי החלון (שתמיד למעלה). נסגר לבד כשהדף מבקש להיסגר.
+        /// </summary>
+        private async Task OpenAdminPopupAsync(CoreWebView2 core, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            var deferral = e.GetDeferral();
+            try
+            {
+                var popupView = new WebView2();
+                var popup = new Window
+                {
+                    Title = "כניסה לחשבון",
+                    Owner = this,
+                    Topmost = true,
+                    ShowInTaskbar = false,
+                    Width = 560,
+                    Height = 720,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Content = popupView
+                };
+                popup.Show();
+                await popupView.EnsureCoreWebView2Async(core.Environment);
+                popupView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                popupView.CoreWebView2.WindowCloseRequested += (_, _) => popup.Close();
+                popup.Closed += (_, _) => { try { popupView.Dispose(); } catch { } };
+                e.NewWindow = popupView.CoreWebView2;
+                e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                App.LogError("קול הלשון (ניהול): פתיחת חלון קופץ נכשלה", ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }
+
         private bool IsAllowed(string url)
         {
             if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return true;
@@ -276,12 +323,9 @@ namespace KioskApp.Views
             var host = uri.Host.ToLowerInvariant();
             var path = uri.PathAndQuery.ToLowerInvariant();
             if (path.Contains("androidpublickiosk")) return false; // מצב העמדה של האתר - לא בלי אישור
-            if (_adminMode)
-            {
-                // ניהול: גם דפי החשבון וכניסה עם גוגל
-                return host == "www.kolhalashon.com" || host == "kolhalashon.com" || host == ShopHost
-                       || host == "accounts.google.com" || host.EndsWith(".google.com") || host.EndsWith(".gstatic.com");
-            }
+            // ניהול (מורשה יציאה): בלי הגבלה - הכניסה עם גוגל עוברת בכמה כתובות של גוגל
+            // (accounts.google.co.il, accounts.youtube.com וכו'), ולא כדאי לנחש את כולן
+            if (_adminMode) return true;
             // החנות של קול הלשון - מותרת (נפתחת באותו חלון)
             if (host == ShopHost) return true;
             if (host != "www.kolhalashon.com" && host != "kolhalashon.com") return false;
