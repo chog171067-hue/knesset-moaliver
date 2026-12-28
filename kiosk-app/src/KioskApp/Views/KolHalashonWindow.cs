@@ -30,8 +30,9 @@ namespace KioskApp.Views
         // דפים חסומים למשתמש רגיל (חלק מהכתובת, בלי הבדל אותיות)
         private static readonly string[] BlockedPaths =
         {
-            "/personalarea", "/login", "/register", "/restoreuser", "/resetpassword", "/newpassword",
-            "/torabank", "/accounts/signout", "androidpublickiosk"
+            "/personal", "/login", "/register", "/restoreuser", "/resetpassword", "/newpassword",
+            "/torabank", "/accounts/", "androidpublickiosk", "/myaccount",
+            "/basketdisplay", "/userdetails", "/logout", "/signout"
         };
 
         private const string ShopHost = "shop.kolhalashon.com";
@@ -215,6 +216,24 @@ namespace KioskApp.Views
                 s.IsPasswordAutosaveEnabled = false;
                 // window.print מהדף - בלי (הדפסה רק דרך הקיוסק)
                 await core.AddScriptToExecuteOnDocumentCreatedAsync("window.print = function () {};");
+
+                if (!_adminMode)
+                {
+                    // האתר עובר בין דפים בלי טעינה מחדש (pushState), ולכן NavigationStarting לא רואה
+                    // מעבר לאזור האישי. חסימה בתוך הדף: מעברים, קישורים, ובדיקה רציפה של הכתובת.
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildGuardScript());
+                    // גיבוי מהצד שלנו: כל שינוי כתובת (גם בלי טעינה) - אם חסום, חזרה לדף הבית
+                    core.SourceChanged += (_, _) => GuardCurrentPage(core);
+                    core.HistoryChanged += (_, _) => GuardCurrentPage(core);
+                    core.WebMessageReceived += (_, e) =>
+                    {
+                        string msg;
+                        try { msg = e.TryGetWebMessageAsString(); } catch { return; }
+                        if (!msg.StartsWith("blocked-page:")) return;
+                        App.LogInfo($"קול הלשון: נחסם מעבר בתוך הדף לכתובת: {msg[13..]}");
+                        ShowPopup("הדף הזה אינו זמין בעמדה", isError: true);
+                    };
+                }
 
                 core.NavigationStarting += (_, e) =>
                 {
@@ -406,6 +425,39 @@ namespace KioskApp.Views
             {
                 deferral.Complete();
             }
+        }
+
+        /// <summary>הכתובת הנוכחית בדף חסום (גם אחרי מעבר בלי טעינה) - חוזרים לדף הבית</summary>
+        private void GuardCurrentPage(CoreWebView2 core)
+        {
+            var url = core.Source;
+            if (string.IsNullOrEmpty(url) || IsAllowed(url)) return;
+            App.LogInfo($"קול הלשון: נחסם מעבר בתוך האתר לכתובת: {url}");
+            core.Navigate(HomeUrl);
+            ShowPopup("הדף הזה אינו זמין בעמדה", isError: true);
+        }
+
+        /// <summary>סקריפט שרץ בכל דף: חוסם מעבר לדפים החסומים (אזור אישי, כניסה, התנתקות...)</summary>
+        private static string BuildGuardScript()
+        {
+            var list = string.Join(",", BlockedPaths.Select(p => "'" + p + "'"));
+            return @"(function () {
+  const blocked = [" + list + @"];
+  const isBlocked = u => { try { const x = new URL(u, location.href); return (x.hostname === 'www.kolhalashon.com' || x.hostname === 'kolhalashon.com') && blocked.some(b => (x.pathname + x.search).toLowerCase().includes(b)); } catch (e) { return false; } };
+  const notify = u => { try { window.chrome.webview.postMessage('blocked-page:' + u); } catch (e) {} };
+  for (const name of ['pushState', 'replaceState']) {
+    const orig = history[name];
+    history[name] = function (state, title, url) {
+      if (url != null && isBlocked(url)) { notify(String(url)); return; }
+      return orig.apply(this, arguments);
+    };
+  }
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && isBlocked(a.href)) { e.preventDefault(); e.stopImmediatePropagation(); notify(a.href); }
+  }, true);
+  setInterval(() => { if (isBlocked(location.href)) { notify(location.href); location.replace('/he'); } }, 400);
+})();";
         }
 
         private bool IsAllowed(string url)
