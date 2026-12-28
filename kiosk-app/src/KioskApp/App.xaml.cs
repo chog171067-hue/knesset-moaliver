@@ -251,6 +251,8 @@ namespace KioskApp
                     var minutes = Session.Config?.IdleLogoutMinutes ?? 0;
                     if (minutes <= 0 || _idleDialog != null || _loggingOut || !Session.IsActive) return;
                     if (IdleTime() < TimeSpan.FromMinutes(minutes)) return;
+                    // הורדה פעילה בקול הלשון - לא מנתקים באמצע (גם אם לא נוגעים במחשב)
+                    if (KolHalashonWindow.HasActiveDownloads) return;
                     LogInfo($"אין פעילות {minutes} דקות - התראה לפני ניתוק");
                     _idleDialog = new IdleWarningDialog(Session.Config?.IdleWarningSeconds ?? 30, TextEditorWindow.HasText);
                     _idleDialog.Finished += async logout =>
