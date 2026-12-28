@@ -15,7 +15,7 @@ namespace KioskApp.Views
             Loaded += (_, _) => { PopulateApps(); ShowTab(); };
             Closed += (_, _) => CloseTab();
             // מסך הבחירה לעולם לא אמור להיות מעל עורך הטקסט כשהעורך פתוח
-            Activated += (_, _) => TextEditorWindow.RaiseIfShowing();
+            Activated += (_, _) => { TextEditorWindow.RaiseIfShowing(); KolHalashonWindow.RaiseIfShowing(); };
         }
 
         // הלשונית הצפה (שם, זמן, יתרה, הודעה לגבאי, ניתוק...) גם במסך הזה
@@ -47,7 +47,8 @@ namespace KioskApp.Views
 
             var apps = App.Session.Config?.AllowedApps ?? new System.Collections.Generic.List<AllowedApp>();
             var editorEnabled = App.Session.Config?.TextEditorEnabled == true;
-            if (apps.Count == 0 && !editorEnabled)
+            var kolHalashonEnabled = App.Session.Config?.KolHalashonEnabled == true;
+            if (apps.Count == 0 && !editorEnabled && !kolHalashonEnabled)
             {
                 AppsPanel.Children.Add(new TextBlock
                 {
@@ -72,6 +73,13 @@ namespace KioskApp.Views
                 var editorButton = MakeTile("עורך טקסט", "IconPen", "כתיבה ושמירה לדיסק-און-קי");
                 editorButton.Click += (_, _) => TextEditorWindow.ShowEditor("חזרה לבחירת תוכנה");
                 AppsPanel.Children.Add(editorButton);
+            }
+
+            if (kolHalashonEnabled)
+            {
+                var kolButton = MakeTile("קול הלשון", "IconBook", "שיעורי תורה - הורדה לדיסק-און-קי");
+                kolButton.Click += (_, _) => KolHalashonWindow.ShowWindow();
+                AppsPanel.Children.Add(kolButton);
             }
         }
 

@@ -1,0 +1,378 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using KioskApp.Services;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace KioskApp.Views
+{
+    /// <summary>
+    /// "קול הלשון" - האתר של קול הלשון בחלון נעול של הקיוסק (בלי צורה של דפדפן):
+    /// - גלישה רק ל-www.kolhalashon.com ולחנות (shop.kolhalashon.com); קישורים לאתרים אחרים
+    ///   נחסמים, וקישורים שנפתחים בכרטיסייה חדשה (למשל החנות) - נפתחים באותו חלון.
+    ///   דפי החשבון (אזור אישי, פרטים, התנתקות, כניסה, הרשמה, שחזור) - חסומים, חוץ ממשתמש
+    ///   "מורשה יציאה" (מצב ניהול), שמחבר פעם אחת את חשבון בית הכנסת.
+    /// - בלי השמעה: כל בקשה של נגן (שמע / וידאו / שידור חי) נחסמת. הורדה היא בקשה אחרת ועוברת.
+    /// - הורדה רק לדיסק-און-קי; בלי דיסק-און-קי - ההורדה מבוטלת והודעה.
+    /// - נתוני הדפדפן נשמרים בתיקייה נפרדת (כדי שחשבון בית הכנסת יישאר מחובר), ובכל פתיחה נמחק
+    ///   מהם הכול חוץ מהעוגיות של קול הלשון (היסטוריה, מטמון, נתונים מקומיים, עוגיות של אתרים אחרים).
+    /// </summary>
+    public class KolHalashonWindow : Window
+    {
+        private const string HomeUrl = "https://www.kolhalashon.com/he";
+        private const string LoginUrl = "https://www.kolhalashon.com/he/login";
+
+        // דפים חסומים למשתמש רגיל (חלק מהכתובת, בלי הבדל אותיות)
+        private static readonly string[] BlockedPaths =
+        {
+            "/personalarea", "/login", "/register", "/restoreuser", "/resetpassword", "/newpassword",
+            "/torabank", "/accounts/signout", "androidpublickiosk"
+        };
+
+        private const string ShopHost = "shop.kolhalashon.com";
+
+        private static KolHalashonWindow? _instance;
+
+        private readonly WebView2 _webView = new();
+        private readonly bool _adminMode;
+        private readonly TextBlock _status;
+        private bool _closed;
+
+        private static T Res<T>(string key) => (T)Application.Current.Resources[key];
+
+        public static void ShowWindow()
+        {
+            if (_instance != null && !_instance._closed)
+            {
+                App.BringToFront(_instance);
+                OverlayWindow.RaiseAllTabs();
+                return;
+            }
+            _instance = new KolHalashonWindow();
+            _instance.Show();
+            App.BringToFront(_instance);
+        }
+
+        /// <summary>מסך הבחירה קפץ מעל החלון (ראו TextEditorWindow.RaiseIfShowing) - מחזירים אותו למעלה</summary>
+        public static void RaiseIfShowing()
+        {
+            var w = _instance;
+            if (w == null || w._closed || !w.IsVisible) return;
+            w.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (w._closed || !w.IsVisible) return;
+                App.BringToFront(w);
+                OverlayWindow.RaiseAllTabs();
+            }));
+        }
+
+        private KolHalashonWindow()
+        {
+            _adminMode = App.Session.CurrentUser?.CanExitKiosk == true;
+            Title = "קול הלשון";
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            ShowInTaskbar = false;
+            FlowDirection = FlowDirection.RightToLeft;
+            Background = Res<Brush>("KioskGroundBrush");
+            FontFamily = Res<FontFamily>("KioskBodyFont");
+            Foreground = Res<Brush>("KioskTextBrush");
+            App.KeepFullScreen(this);
+
+            // ===== סרגל עליון: מימין הכותרת והכפתורים, משמאל X =====
+            var title = new TextBlock
+            {
+                Text = "קול הלשון",
+                Style = Res<Style>("KioskHeading"),
+                FontSize = 24,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 20, 0)
+            };
+            var back = MakeButton("→ חזרה", () => { if (_webView.CoreWebView2?.CanGoBack == true) _webView.CoreWebView2.GoBack(); });
+            var home = MakeButton("דף הבית", () => _webView.CoreWebView2?.Navigate(HomeUrl));
+            var close = new Button
+            {
+                Style = Res<Style>("KioskSoftButton"),
+                Width = 46,
+                Height = 46,
+                Padding = new Thickness(0),
+                ToolTip = "סגירה",
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M6,6 L18,18 M18,6 L6,18"),
+                    Stroke = Res<Brush>("KioskTextBrush"),
+                    StrokeThickness = 2.6,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Width = 24,
+                    Height = 24
+                }
+            };
+            close.Click += (_, _) => Close();
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            right.Children.Add(title);
+            right.Children.Add(back);
+            right.Children.Add(home);
+            if (_adminMode)
+            {
+                // מצב ניהול: חיבור חשבון בית הכנסת (רק למורשה יציאה)
+                right.Children.Add(MakeButton("כניסה לחשבון (ניהול)", () => _webView.CoreWebView2?.Navigate(LoginUrl)));
+            }
+
+            _status = new TextBlock
+            {
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(16, 0, 16, 0),
+                Foreground = Res<Brush>("KioskSecondaryTextBrush"),
+                Text = "הורדות נשמרות לדיסק-און-קי בלבד"
+            };
+
+            var barContent = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(right, Dock.Left);   // RTL: ימין
+            DockPanel.SetDock(close, Dock.Right);  // RTL: שמאל
+            barContent.Children.Add(right);
+            barContent.Children.Add(close);
+            barContent.Children.Add(_status);
+
+            var bar = new Border
+            {
+                Background = Res<Brush>("KioskCardBrush"),
+                BorderBrush = Res<Brush>("KioskAccentBrush"),
+                BorderThickness = new Thickness(0, 0, 0, 4),
+                Padding = new Thickness(24, 10, 24, 10),
+                Child = barContent
+            };
+
+            var layout = new DockPanel();
+            DockPanel.SetDock(bar, Dock.Top);
+            layout.Children.Add(bar);
+            layout.Children.Add(_webView);
+            Content = layout;
+
+            Loaded += async (_, _) => await InitAsync();
+            IsVisibleChanged += (_, _) => { if (IsVisible) AdoptTabs(); else ReleaseTabs(); };
+            Closing += (_, _) => ReleaseTabs();
+            Closed += (_, _) =>
+            {
+                _closed = true;
+                try { _webView.Dispose(); } catch { }
+                if (_instance == this) _instance = null;
+                App.LogInfo("קול הלשון: נסגר");
+            };
+        }
+
+        private Button MakeButton(string text, Action onClick)
+        {
+            var b = new Button
+            {
+                Content = text,
+                Style = Res<Style>("KioskSecondaryButton"),
+                FontSize = 15,
+                MinHeight = 40,
+                Padding = new Thickness(14, 0, 14, 0),
+                Margin = new Thickness(4, 0, 4, 0)
+            };
+            b.Click += (_, _) => onClick();
+            return b;
+        }
+
+        private async Task InitAsync()
+        {
+            try
+            {
+                // תיקייה נפרדת (לא נמחקת בניתוק) - בה נשמר החיבור של חשבון בית הכנסת
+                var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KioskApp", "KolHalashon");
+                var env = await CoreWebView2Environment.CreateAsync(null, data);
+                await _webView.EnsureCoreWebView2Async(env);
+                var core = _webView.CoreWebView2;
+
+                await ClearPreviousUserDataAsync(core);
+
+                var s = core.Settings;
+                s.AreDevToolsEnabled = false;
+                s.AreDefaultContextMenusEnabled = false;
+                s.AreBrowserAcceleratorKeysEnabled = false;
+                s.IsStatusBarEnabled = false;
+                s.IsGeneralAutofillEnabled = false;
+                s.IsPasswordAutosaveEnabled = false;
+                // window.print מהדף - בלי (הדפסה רק דרך הקיוסק)
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("window.print = function () {};");
+
+                core.NavigationStarting += (_, e) =>
+                {
+                    if (IsAllowed(e.Uri)) return;
+                    e.Cancel = true;
+                    App.LogInfo($"קול הלשון: נחסמה גלישה לכתובת: {e.Uri}");
+                    ShowStatus("הדף הזה אינו זמין בעמדה", isError: true);
+                };
+                core.NewWindowRequested += (_, e) =>
+                {
+                    e.Handled = true; // אין חלונות חדשים - רק באותו חלון, ורק לכתובת מותרת
+                    if (IsAllowed(e.Uri)) core.Navigate(e.Uri);
+                    else App.LogInfo($"קול הלשון: נחסם חלון חדש לכתובת: {e.Uri}");
+                };
+
+                // בלי השמעה: כל בקשה של נגן (תגית audio / video) נחסמת; גם שידור חי (m3u8) והתנתקות
+                core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.Media);
+                core.AddWebResourceRequestedFilter("*.m3u8*", CoreWebView2WebResourceContext.All);
+                core.AddWebResourceRequestedFilter("*live-cdn.kolhalashon.com*", CoreWebView2WebResourceContext.All);
+                if (!_adminMode) core.AddWebResourceRequestedFilter("*signOut*", CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested += (_, e) =>
+                {
+                    e.Response = core.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
+                };
+
+                core.DownloadStarting += OnDownloadStarting;
+                core.Navigate(HomeUrl);
+                App.LogInfo($"קול הלשון: נפתח{(_adminMode ? " (מצב ניהול)" : "")}");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("קול הלשון: פתיחה נכשלה", ex);
+                ShowStatus("לא ניתן לפתוח את קול הלשון כרגע", isError: true);
+            }
+        }
+
+        /// <summary>מחיקת מה שהשאיר המשתמש הקודם: הכול חוץ מהעוגיות של קול הלשון (החיבור לחשבון)</summary>
+        private static async Task ClearPreviousUserDataAsync(CoreWebView2 core)
+        {
+            try
+            {
+                var kinds = CoreWebView2BrowsingDataKinds.AllProfile & ~CoreWebView2BrowsingDataKinds.Cookies;
+                await core.Profile.ClearBrowsingDataAsync(kinds);
+                var cookies = await core.CookieManager.GetCookiesAsync("");
+                foreach (var c in cookies)
+                {
+                    var domain = c.Domain.TrimStart('.').ToLowerInvariant();
+                    // נשמרות רק העוגיות של האתר עצמו (החיבור לחשבון בית הכנסת). של החנות - נמחקות,
+                    // כדי שמשתמש שהתחבר בחנות לחשבון שלו לא יישאר מחובר למשתמש הבא
+                    var ours = domain == "kolhalashon.com" || domain == "www.kolhalashon.com";
+                    // "מצב עמדה" של האתר - לא מפעילים בלי אישור של קול הלשון
+                    if (!ours || c.Name.Equals("app-public-kiosk", StringComparison.OrdinalIgnoreCase))
+                        core.CookieManager.DeleteCookie(c);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.LogError("קול הלשון: ניקוי נתוני המשתמש הקודם נכשל", ex);
+            }
+        }
+
+        private bool IsAllowed(string url)
+        {
+            if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
+            var host = uri.Host.ToLowerInvariant();
+            var path = uri.PathAndQuery.ToLowerInvariant();
+            if (path.Contains("androidpublickiosk")) return false; // מצב העמדה של האתר - לא בלי אישור
+            if (_adminMode)
+            {
+                // ניהול: גם דפי החשבון וכניסה עם גוגל
+                return host == "www.kolhalashon.com" || host == "kolhalashon.com" || host == ShopHost
+                       || host == "accounts.google.com" || host.EndsWith(".google.com") || host.EndsWith(".gstatic.com");
+            }
+            // החנות של קול הלשון - מותרת (נפתחת באותו חלון)
+            if (host == ShopHost) return true;
+            if (host != "www.kolhalashon.com" && host != "kolhalashon.com") return false;
+            return !BlockedPaths.Any(p => path.Contains(p));
+        }
+
+        private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            var usb = FileDialogAssistant.FindUsbDrive();
+            if (usb == null)
+            {
+                e.Cancel = true;
+                App.LogInfo("קול הלשון: הורדה בוטלה - אין דיסק-און-קי");
+                Dispatcher.BeginInvoke(new Action(() =>
+                    KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "לא נמצא התקן USB מחובר",
+                        "נא לחבר התקן לכבל הכחול, ולהוריד שוב.")));
+                return;
+            }
+
+            var name = Path.GetFileName(e.ResultFilePath);
+            if (string.IsNullOrWhiteSpace(name)) name = "שיעור.mp3";
+            var target = FileDialogAssistant.UniquePath(usb, name);
+            e.ResultFilePath = target;
+            e.Handled = true; // בלי חלון ההורדות של הדפדפן
+            var op = e.DownloadOperation;
+            App.LogInfo($"קול הלשון: הורדה אל {target}");
+            ShowStatus($"מוריד: {Path.GetFileName(target)}...", isError: false);
+            op.StateChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (op.State == CoreWebView2DownloadState.Completed)
+                {
+                    App.LogInfo($"קול הלשון: ההורדה הסתיימה ({target})");
+                    ShowStatus($"נשמר בדיסק-און-קי: {Path.GetFileName(target)}", isError: false);
+                    _ = KioskMessageDialog.ShowTimedAsync(this, KioskMessageKind.Success, "ההורדה הסתיימה",
+                        $"הקובץ נשמר בדיסק-און-קי:\n{Path.GetFileName(target)}", 3);
+                }
+                else if (op.State == CoreWebView2DownloadState.Interrupted)
+                {
+                    App.LogInfo($"קול הלשון: ההורדה נכשלה ({op.InterruptReason})");
+                    ShowStatus("ההורדה נכשלה", isError: true);
+                    KioskMessageDialog.ShowMessage(this, KioskMessageKind.Error, "ההורדה נכשלה",
+                        "ייתכן שהדיסק-און-קי הוצא או שאין בו מקום. אפשר לנסות שוב.");
+                }
+            }));
+        }
+
+        private void ShowStatus(string text, bool isError)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _status.Text = text;
+                _status.Foreground = isError ? Res<Brush>("KioskDangerBrush") : Res<Brush>("KioskSuccessBrush");
+            }));
+        }
+
+        // ===== הלשונית הצפה מעל החלון (כמו בעורך הטקסט) =====
+        private readonly System.Collections.Generic.Dictionary<OverlayWindow, Window?> _adoptedTabs = new();
+
+        private void AdoptTabs()
+        {
+            foreach (var tab in Application.Current.Windows.OfType<OverlayWindow>().ToList())
+            {
+                if (!tab.IsVisible || _adoptedTabs.ContainsKey(tab) || tab.Owner == this) continue;
+                try
+                {
+                    _adoptedTabs[tab] = tab.Owner;
+                    tab.Owner = this;
+                }
+                catch (Exception ex)
+                {
+                    _adoptedTabs.Remove(tab);
+                    App.LogError("קול הלשון: העברת הלשונית מעל החלון נכשלה", ex);
+                }
+            }
+            OverlayWindow.RaiseAllTabs();
+        }
+
+        private void ReleaseTabs()
+        {
+            foreach (var (tab, previous) in _adoptedTabs.ToList())
+            {
+                try
+                {
+                    if (tab.Owner == this) tab.Owner = previous != null && previous.IsLoaded ? previous : null;
+                }
+                catch (Exception ex)
+                {
+                    App.LogError("קול הלשון: החזרת הלשונית נכשלה", ex);
+                }
+            }
+            _adoptedTabs.Clear();
+        }
+    }
+}
