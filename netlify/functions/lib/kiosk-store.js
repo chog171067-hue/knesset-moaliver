@@ -39,6 +39,8 @@ const DEFAULT_CONFIG = {
   pricePerPage: 0.2,
   allowedApps: [],
   textEditorEnabled: false,
+  // קול הלשון בחלון נעול במסך בחירת התוכנות (הורדה ל-USB בלבד, בלי השמעה)
+  kolHalashonEnabled: false,
   passwordResetPhone: '',
   signupAmount: 10,
   communityJoinUrl: 'https://nedar.im/icYF',
@@ -969,6 +971,7 @@ async function updateConfig(event, patch) {
     if (patch.pricePerPage !== undefined) config.pricePerPage = Number(patch.pricePerPage);
     if (patch.allowedApps !== undefined) config.allowedApps = patch.allowedApps;
     if (patch.textEditorEnabled !== undefined) config.textEditorEnabled = !!patch.textEditorEnabled;
+    if (patch.kolHalashonEnabled !== undefined) config.kolHalashonEnabled = !!patch.kolHalashonEnabled;
     if (resetPhone !== undefined) config.passwordResetPhone = resetPhone;
     if (patch.signupAmount !== undefined) config.signupAmount = Number(patch.signupAmount);
     if (joinUrl !== undefined) config.communityJoinUrl = joinUrl;

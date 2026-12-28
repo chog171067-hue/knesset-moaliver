@@ -58,6 +58,8 @@ namespace KioskApp.Core.Models
         public List<AllowedApp> AllowedApps { get; set; } = new List<AllowedApp>();
         /// <summary>להציג את עורך הטקסט המובנה (נקבע בדף הניהול)</summary>
         public bool TextEditorEnabled { get; set; }
+        /// <summary>להציג את קול הלשון (חלון נעול) במסך בחירת התוכנות</summary>
+        public bool KolHalashonEnabled { get; set; }
         /// <summary>מספר הטלפון לשחזור סיסמה (ימות המשיח). ריק = לא מציגים "שכחתי סיסמה"</summary>
         public string PasswordResetPhone { get; set; } = "";
         /// <summary>תעריף שימוש לדקה (לא לחברי קהילה). 0 = בלי חיוב על זמן</summary>
