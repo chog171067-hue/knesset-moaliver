@@ -38,11 +38,24 @@ namespace KioskApp.Views
             _tab = null;
         }
 
-        /// <summary>הסמל של קול הלשון נשמר עכשיו (בפתיחה הראשונה) - בונים מחדש את האריחים</summary>
-        public static void RefreshKolHalashonIcon()
+        /// <summary>הלוגו של קול הלשון (בתוך התוכנה, באיכות מלאה)</summary>
+        private static System.Windows.Media.ImageSource? KolHalashonLogo()
         {
-            foreach (var w in Application.Current.Windows.OfType<AppPickerWindow>().ToList())
-                w.Dispatcher.BeginInvoke(new Action(w.PopulateApps));
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri("pack://application:,,,/Assets/kolhalashon-logo.png", UriKind.Absolute);
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+            catch (Exception ex)
+            {
+                App.LogError("לוגו קול הלשון לא נטען", ex);
+                return null;
+            }
         }
 
         private void PopulateApps()
@@ -86,7 +99,7 @@ namespace KioskApp.Views
             if (kolHalashonEnabled)
             {
                 var kolButton = MakeTile("קול הלשון", "IconBook", "שיעורי תורה - הורדה לדיסק-און-קי",
-                    AppIconLoader.Load(KolHalashonWindow.LogoPath, null));
+                    KolHalashonLogo());
                 kolButton.Click += (_, _) => KolHalashonWindow.ShowWindow();
                 AppsPanel.Children.Add(kolButton);
             }

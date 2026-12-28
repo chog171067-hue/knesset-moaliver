@@ -29,7 +29,7 @@ namespace KioskApp.Views
             ShowActivated = false;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.Height;
-            Width = 360;
+            Width = 380;
             FlowDirection = FlowDirection.RightToLeft;
             FontFamily = Res<FontFamily>("KioskBodyFont");
             Foreground = Res<Brush>("KioskTextBrush");
@@ -75,24 +75,31 @@ namespace KioskApp.Views
             internal DownloadItem(DownloadsPanel panel, string fileName)
             {
                 _panel = panel;
-                _name = new TextBlock { Text = fileName, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-                _bar = new ProgressBar { Height = 10, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 6, 0, 4), IsIndeterminate = true, FlowDirection = FlowDirection.LeftToRight };
-                _detail = new TextBlock { FontSize = 12.5, Foreground = Res<Brush>("KioskMutedBrush"), Text = "מתחיל..." };
+                _name = new TextBlock { Text = fileName, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
+                _bar = new ProgressBar
+                {
+                    Height = 12, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 8, 0, 6), IsIndeterminate = true,
+                    FlowDirection = FlowDirection.RightToLeft, // מתמלא מימין לשמאל
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xB8, 0x3B)),
+                    Background = new SolidColorBrush(Color.FromRgb(0x4A, 0x55, 0x68)),
+                    BorderThickness = new Thickness(0)
+                };
+                _detail = new TextBlock { FontSize = 13.5, Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)), Text = "מתחיל..." };
                 var stack = new StackPanel();
-                stack.Children.Add(new TextBlock { Text = "⬇ מוריד לדיסק-און-קי", FontSize = 12, Foreground = Res<Brush>("KioskAccentBrush"), FontWeight = FontWeights.Bold });
+                stack.Children.Add(new TextBlock { Text = "⬇ מוריד לדיסק-און-קי", FontSize = 13, Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xB8, 0x3B)), FontWeight = FontWeights.Bold });
                 stack.Children.Add(_name);
                 stack.Children.Add(_bar);
                 stack.Children.Add(_detail);
                 View = new Border
                 {
-                    Background = Res<Brush>("KioskCardBrush"),
-                    BorderBrush = Res<Brush>("KioskTanBrush"),
-                    BorderThickness = new Thickness(2),
+                    Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x23, 0x32)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0xF2, 0xB8, 0x3B)),
+                    BorderThickness = new Thickness(2.5),
                     CornerRadius = new CornerRadius(12),
                     Padding = new Thickness(14, 10, 14, 10),
                     Margin = new Thickness(0, 0, 0, 10),
                     Child = stack,
-                    Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Opacity = 0.2, Color = Color.FromRgb(0x3E, 0x2F, 0x23) }
+                    Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Opacity = 0.45, Color = Colors.Black }
                 };
             }
 
@@ -130,7 +137,8 @@ namespace KioskApp.Views
                     _bar.IsIndeterminate = false;
                     _bar.Value = 100;
                     _detail.Text = "✓ נשמר בדיסק-און-קי";
-                    _detail.Foreground = Res<Brush>("KioskSuccessBrush");
+                    _detail.Foreground = new SolidColorBrush(Color.FromRgb(0x6E, 0xE7, 0x9A));
+                    _bar.Foreground = new SolidColorBrush(Color.FromRgb(0x6E, 0xE7, 0x9A));
                     RemoveLater(8);
                 }));
             }
@@ -141,7 +149,7 @@ namespace KioskApp.Views
                 {
                     _bar.IsIndeterminate = false;
                     _detail.Text = "✕ " + reason;
-                    _detail.Foreground = Res<Brush>("KioskDangerBrush");
+                    _detail.Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0x8E, 0x8E));
                     RemoveLater(12);
                 }));
             }
