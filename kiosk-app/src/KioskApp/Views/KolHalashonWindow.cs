@@ -168,6 +168,9 @@ namespace KioskApp.Views
                 _closed = true;
                 try { _webView.Dispose(); } catch { }
                 if (_instance == this) _instance = null;
+                // החלון נסגר - ההורדות שלו נעצרו (ספירה שלא תתקע ותמנע ניתוק)
+                System.Threading.Interlocked.Exchange(ref _activeDownloads, 0);
+                try { _downloads?.Close(); } catch { }
                 App.LogInfo("קול הלשון: נסגר");
                 // מצב ניהול: המצב הנוכחי (החשבון המחובר) נשמר כעותק הנקי לכל המשתמשים
                 if (_adminMode) _ = Task.Run(SaveCleanProfileAsync);
@@ -427,7 +430,9 @@ namespace KioskApp.Views
         private static int _activeDownloads;
 
         /// <summary>יש הורדה פעילה - בזמן הזה לא מנתקים בגלל "אין פעילות" (ראו App)</summary>
-        public static bool HasActiveDownloads => System.Threading.Volatile.Read(ref _activeDownloads) > 0;
+        /// <summary>הורדה מושהית לא נחשבת - אחרת משתמש שהשהה והלך היה משאיר את העמדה מחוברת</summary>
+        public static bool HasActiveDownloads =>
+            System.Threading.Volatile.Read(ref _activeDownloads) > 0 && _instance?._downloads?.HasRunning != false;
 
         private DownloadsPanel.DownloadItem AddDownloadItem(string fileName)
         {
@@ -460,11 +465,31 @@ namespace KioskApp.Views
             App.LogInfo($"קול הלשון: הורדה אל {target}");
             System.Threading.Interlocked.Increment(ref _activeDownloads);
             var item = AddDownloadItem(Path.GetFileName(target));
+            var cancelled = false;
+            item.CancelRequested += () => { cancelled = true; try { op.Cancel(); } catch { } };
+            item.PauseToggled += paused =>
+            {
+                try
+                {
+                    if (paused) op.Pause();
+                    else op.Resume();
+                }
+                catch (Exception ex) { App.LogError("קול הלשון: השהיה/המשך נכשלו", ex); }
+            };
             op.BytesReceivedChanged += (_, _) => item.Update(op.BytesReceived, (long)(op.TotalBytesToReceive ?? 0));
             op.StateChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (op.State == CoreWebView2DownloadState.InProgress) return;
+                // מושהה (Interrupted שאפשר להמשיך) - ההורדה עוד לא נגמרה
+                if (op.State == CoreWebView2DownloadState.Interrupted && item.IsPaused && !cancelled && op.CanResume) return;
                 System.Threading.Interlocked.Decrement(ref _activeDownloads);
+                if (cancelled || op.InterruptReason == CoreWebView2DownloadInterruptReason.UserCanceled)
+                {
+                    App.LogInfo($"קול הלשון: ההורדה בוטלה ({target})");
+                    item.Cancelled();
+                    try { if (File.Exists(target)) File.Delete(target); } catch { }
+                    return;
+                }
                 if (op.State == CoreWebView2DownloadState.Completed)
                 {
                     App.LogInfo($"קול הלשון: ההורדה הסתיימה ({target})");
@@ -508,9 +533,11 @@ namespace KioskApp.Views
             System.Threading.Interlocked.Increment(ref _activeDownloads);
             DownloadsPanel.DownloadItem? item = null;
             string? target = null;
+            using var cts = new System.Threading.CancellationTokenSource();
+            using var gate = new System.Threading.ManualResetEventSlim(true); // סגור = מושהה
             try
             {
-                using var response = await FileHttp.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+                using var response = await FileHttp.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 response.EnsureSuccessStatusCode();
                 var name = response.Content.Headers.ContentDisposition?.FileNameStar
                            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
@@ -519,6 +546,8 @@ namespace KioskApp.Views
                 name = string.Concat(name.Split(Path.GetInvalidFileNameChars()));
                 target = FileDialogAssistant.UniquePath(usb, name);
                 item = AddDownloadItem(Path.GetFileName(target));
+                item.CancelRequested += () => cts.Cancel();
+                item.PauseToggled += paused => { if (paused) gate.Reset(); else gate.Set(); };
                 var total = response.Content.Headers.ContentLength ?? 0;
                 App.LogInfo($"קול הלשון: הורדה ישירה אל {target}");
 
@@ -529,9 +558,11 @@ namespace KioskApp.Views
                     long received = 0;
                     var lastUpdate = DateTime.MinValue;
                     int read;
-                    while ((read = await input.ReadAsync(buffer)) > 0)
+                    while ((read = await input.ReadAsync(buffer, cts.Token)) > 0)
                     {
-                        await output.WriteAsync(buffer.AsMemory(0, read));
+                        // מושהה - מחכים ל"המשך" (או לביטול)
+                        if (!gate.IsSet) await Task.Run(() => gate.Wait(cts.Token));
+                        await output.WriteAsync(buffer.AsMemory(0, read), cts.Token);
                         received += read;
                         if (DateTime.Now - lastUpdate > TimeSpan.FromMilliseconds(300))
                         {
@@ -544,6 +575,12 @@ namespace KioskApp.Views
                 App.LogInfo($"קול הלשון: ההורדה הסתיימה ({target})");
                 item.Complete();
                 ShowPopup($"ההורדה הסתיימה. הקובץ נשמר בדיסק-און-קי:\n{Path.GetFileName(target)}", isError: false);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                App.LogInfo($"קול הלשון: ההורדה בוטלה ({target})");
+                item?.Cancelled();
+                if (target != null) { try { File.Delete(target); } catch { } }
             }
             catch (Exception ex)
             {

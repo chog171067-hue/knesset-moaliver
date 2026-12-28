@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Windows;
 using System.Windows.Controls;
@@ -56,6 +57,9 @@ namespace KioskApp.Views
             return item;
         }
 
+        /// <summary>יש הורדה שרצה עכשיו (לא מושהית ולא גמורה)</summary>
+        public bool HasRunning => _items.Children.OfType<Border>().Any(b => b.Tag is DownloadItem d && d.IsRunning);
+
         internal void Remove(DownloadItem item)
         {
             _items.Children.Remove(item.View);
@@ -70,7 +74,37 @@ namespace KioskApp.Views
             private readonly ProgressBar _bar;
             private readonly TextBlock _detail;
             private readonly DateTime _started = DateTime.Now;
+            private readonly Button _pauseButton;
+            private readonly StackPanel _buttons;
+            private DateTime _pausedAt;
+            private TimeSpan _pausedTotal;
+            private bool _done;
             public Border View { get; }
+            public bool IsPaused { get; private set; }
+            public bool IsRunning => !_done && !IsPaused;
+
+            /// <summary>המשתמש לחץ "ביטול"</summary>
+            public event Action? CancelRequested;
+            /// <summary>המשתמש לחץ "השהיה" (true) או "המשך" (false)</summary>
+            public event Action<bool>? PauseToggled;
+
+            private static Button SmallButton(string text)
+            {
+                var b = new Button
+                {
+                    Content = text,
+                    FontSize = 13,
+                    FontWeight = FontWeights.SemiBold,
+                    Padding = new Thickness(12, 4, 12, 4),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    Foreground = Brushes.White,
+                    Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x47, 0x5C)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x5A, 0x67, 0x7C)),
+                    Focusable = false
+                };
+                return b;
+            }
 
             internal DownloadItem(DownloadsPanel panel, string fileName)
             {
@@ -90,6 +124,21 @@ namespace KioskApp.Views
                 stack.Children.Add(_name);
                 stack.Children.Add(_bar);
                 stack.Children.Add(_detail);
+
+                _pauseButton = SmallButton("⏸ השהיה");
+                _pauseButton.Click += (_, _) => SetPaused(!IsPaused);
+                var cancel = SmallButton("✕ ביטול");
+                cancel.Click += (_, _) =>
+                {
+                    if (_done) return;
+                    _buttons!.IsEnabled = false;
+                    CancelRequested?.Invoke();
+                };
+                _buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                _buttons.Children.Add(_pauseButton);
+                _buttons.Children.Add(cancel);
+                stack.Children.Add(_buttons);
+
                 View = new Border
                 {
                     Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x23, 0x32)),
@@ -101,6 +150,38 @@ namespace KioskApp.Views
                     Child = stack,
                     Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Opacity = 0.45, Color = Colors.Black }
                 };
+                View.Tag = this;
+            }
+
+            private void SetPaused(bool paused)
+            {
+                if (_done || paused == IsPaused) return;
+                IsPaused = paused;
+                if (paused) _pausedAt = DateTime.Now;
+                else _pausedTotal += DateTime.Now - _pausedAt;
+                _pauseButton.Content = paused ? "▶ המשך" : "⏸ השהיה";
+                if (paused) _detail.Text = "⏸ מושהה - " + _detail.Text;
+                PauseToggled?.Invoke(paused);
+            }
+
+            /// <summary>ההורדה הסתיימה (בכל דרך) - בלי כפתורים</summary>
+            private void Finish()
+            {
+                _done = true;
+                _buttons.Visibility = Visibility.Collapsed;
+            }
+
+            public void Cancelled()
+            {
+                _panel.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    Finish();
+                    _bar.IsIndeterminate = false;
+                    _bar.Value = 0;
+                    _detail.Text = "ההורדה בוטלה";
+                    _detail.Foreground = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));
+                    RemoveLater(3);
+                }));
             }
 
             private static string Mb(long bytes) => $"{bytes / 1024.0 / 1024.0:0.0} MB";
@@ -110,7 +191,8 @@ namespace KioskApp.Views
             {
                 _panel.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    var elapsed = (DateTime.Now - _started).TotalSeconds;
+                    if (_done || IsPaused) return;
+                    var elapsed = (DateTime.Now - _started - _pausedTotal).TotalSeconds;
                     if (total > 0)
                     {
                         _bar.IsIndeterminate = false;
@@ -134,6 +216,7 @@ namespace KioskApp.Views
             {
                 _panel.Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    Finish();
                     _bar.IsIndeterminate = false;
                     _bar.Value = 100;
                     _detail.Text = "✓ נשמר בדיסק-און-קי";
@@ -147,6 +230,7 @@ namespace KioskApp.Views
             {
                 _panel.Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    Finish();
                     _bar.IsIndeterminate = false;
                     _detail.Text = "✕ " + reason;
                     _detail.Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0x8E, 0x8E));
