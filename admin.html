@@ -981,7 +981,7 @@
 </div>
 
 <script src="assets/auth-widget.js?v=4"></script>
-<script src="assets/prayer-schedule.js?v=4"></script>
+<script src="assets/prayer-schedule.js?v=5"></script>
 <script>
     const ADMIN_TZ = '207139759';
     let usersData = [];
@@ -3409,7 +3409,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         try {
             const [result, zmanim] = await Promise.all([
                 authedFetch('/.netlify/functions/admin-prayer-config', { method: 'GET' }),
-                fetch('assets/zmanim.json?v=5787').then(r => r.json())
+                fetch('assets/zmanim.json?v=5787b').then(r => r.json())
             ]);
             prConfig = result.config;
             prZmanim = zmanim;
@@ -3547,6 +3547,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
             detail = field('דקות', `<input type="number" min="0" max="600" value="${Math.abs(offset)}" oninput="prSetOffset(${at}, this.value, null)">`)
                 + field('לפני / אחרי', `<select onchange="prSetOffset(${at}, null, this.value)">${prOptions({ before: 'לפני', after: 'אחרי' }, prDirection(m))}</select>`)
                 + field('הזמן ההלכתי', `<select onchange="prSetField(${at}, 'base', this.value)">${prOptions(PrayerSchedule.BASES, m.base || 'sunset')}</select>`)
+                + field('לא יאוחר משעה (לא חובה)', `<input type="time" value="${prAttr(m.latest || '')}" oninput="prSetField(${at}, 'latest', this.value)">`)
                 + field('עיגול', `<select onchange="prSetField(${at}, 'round', this.value)">${prOptions({ none: 'בלי עיגול', down: 'למטה', up: 'למעלה', nearest: 'לקרוב' }, m.round || 'none')}</select>`)
                 + (m.round && m.round !== 'none' ? field('לכפולה של', `<select onchange="prSetField(${at}, 'step', Number(this.value))">${prOptions({ 1: 'דקה', 5: '5 דקות', 10: '10 דקות', 15: 'רבע שעה' }, String(m.step || 5))}</select>`) : '');
         } else {
