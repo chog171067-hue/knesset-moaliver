@@ -236,7 +236,7 @@ async function fetchPrayerSectionsAsHtml(url, exclude) {
 // בונה קטע HTML שלם עבור דף תפילה מסוים (כותרת ראשית + כל הטבלאות שלו),
 // ומחזיר מחרוזת ריקה אם לא נמצא אף שורת נתונים אמיתית באף אחת מהטבלאות שלו.
 // טבלאות של דף שזמניו מחושבים אוטומטית (לפי הגדרות "הגדרת תפילות" בדף הניהול),
-// לשבוע שמוצג כעת בדף עצמו (מתחלף בצאת השבת)
+// לשבוע שמוצג כעת בדף עצמו (ראו pageWeekStart)
 // תפילה שזמנה משתנה מדי יום מופיעה במייל עם השעה של כל יום, כי המייל נשאר אצל הנמען כל השבוע
 function scheduleTimeHtml(row) {
     if (!row.days) return escapeHtml(row.time);
@@ -244,7 +244,7 @@ function scheduleTimeHtml(row) {
 }
 
 function buildScheduleTablesHtml(prayerConfig, pageId) {
-    const weekStart = PrayerSchedule.pageWeekStart(zmanim, pageId);
+    const weekStart = PrayerSchedule.pageWeekStart(pageId);
     const week = PrayerSchedule.computeWeek(prayerConfig, zmanim, pageId, weekStart);
     return week.tables.filter(t => t.rows.length > 0).map(t => {
         const rowsHtml = t.rows.map(r =>

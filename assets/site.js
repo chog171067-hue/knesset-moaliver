@@ -69,8 +69,9 @@
         return m;
     }
     function tablesFor(day) {
-        if (day <= 4) return ['yemothachol', ['shacharit', 'mincha', 'maariv']];
-        return ['shabbat', day === 5 ? ['minchaErev', 'maarivLeil'] : ['shacharit', 'mincha', 'maarivMotzei']];
+        if (day <= 4) return [['yemothachol', ['shacharit', 'mincha', 'maariv']]];
+        if (day === 5) return [['yemothachol', ['shacharit']], ['shabbat', ['minchaErev', 'maarivLeil']]];
+        return [['shabbat', ['shacharit', 'mincha', 'maarivMotzei']]];
     }
     function isYomTov(iso) {
         var z = zmanim.days[iso];
@@ -80,17 +81,17 @@
         // בחג ובתקופות עם לוח מיוחד הזמנים הרגילים אינם בתוקף, ולכן לא מציגים "התפילה הבאה"
         if (!zmanim || seasonal) return null;
         for (var off = 0; off <= 1; off++) {
-            var iso = PS.addDays(now.date, off), day = dow(iso), src = tablesFor(day), week = weeks[src[0]] && weeks[src[0]](iso);
-            if (isYomTov(iso) || !week || week.error) return null;
-            var best = null;
-            week.tables.forEach(function (t) {
-                if (src[1].indexOf(t.id) < 0) return;
+            var iso = PS.addDays(now.date, off), day = dow(iso), best = null;
+            var sources = tablesFor(day).map(function (s) { return { page: s[0], ids: s[1], week: weeks[s[0]] && weeks[s[0]](iso) }; });
+            if (isYomTov(iso) || sources.some(function (s) { return !s.week || s.week.error; })) return null;
+            sources.forEach(function (src) { src.week.tables.forEach(function (t) {
+                if (src.ids.indexOf(t.id) < 0) return;
                 t.rows.forEach(function (r) {
                     var m = minutesOf(r, t.id);
                     if (m === null || (off === 0 && m < now.minutes)) return;
-                    if (!best || m < best.mins) best = { page: src[0], mins: m, row: r, table: t, day: day, off: off };
+                    if (!best || m < best.mins) best = { page: src.page, mins: m, row: r, table: t, day: day, off: off };
                 });
-            });
+            }); });
             if (best) return best;
         }
         return null;
@@ -121,8 +122,7 @@
         if (page && next && next.page !== page) next = null; // בדף זמנים - רק תפילות מהלוח שלו
         $('next').hidden = !next;
         if (!next) return;
-        // לשחרית של יום שישי אין לוח נפרד, ולכן ביום שישי הכותרת מתייחסת לתפילות השבת בלבד
-        $('nextLabel').textContent = next.day === 5 ? 'התפילה הבאה לשבת' : 'התפילה הבאה';
+        $('nextLabel').textContent = next.day === 5 && next.page === 'shabbat' ? 'התפילה הבאה לשבת' : 'התפילה הבאה';
         $('nextTime').textContent = next.row.time;
         $('nextInfo').textContent = next.table.title.replace(' - ', ' ') + (next.off ? ', מחר' : '') + (next.row.place ? ' · ' + next.row.place : '');
     }
@@ -151,6 +151,13 @@
                     li.append(el('b', r.time), el('span', r.place));
                     ul.appendChild(li);
                 });
+                // המנחה של יום שישי נמצאת בלוח השבת
+                if (shown === 'yemothachol' && t.id === 'mincha') {
+                    var friday = el('li', undefined, 'friday'), link = el('a', 'בימי שישי עבור לזמני התפילות לשבת');
+                    link.href = 'shabbat.html';
+                    friday.appendChild(link);
+                    ul.appendChild(friday);
+                }
                 box.appendChild(ul);
             }
             out.push(box);
@@ -280,9 +287,8 @@
     var start = PS.nowInIsrael();
     fetch('assets/zmanim.json?v=5787b').then(function (r) { return r.json(); }).then(function (z) {
         zmanim = z;
-        // ביום שישי ובשבת עד צאת השבת נפתח לוח השבת
-        var d = dow(start.date), tzeit = PS.toMinutes((z.days[start.date] || {}).tzeit);
-        if (!page && (d === 5 || (d === 6 && (tzeit === null || start.minutes < tzeit)))) shown = 'shabbat';
+        // מיום שישי ועד חצות של מוצאי שבת נפתח לוח השבת
+        if (!page && dow(start.date) >= 5) shown = 'shabbat';
     }).catch(function (e) { console.error('zmanim', e); }).then(function () {
         render();
         loadPage('yemothachol');

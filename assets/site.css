@@ -77,6 +77,10 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold-ink); outl
 .slots small { display: block; font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--gold-ink); }
 .slots b { display: block; font-size: 25px; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
 .slots span { font-size: 15px; color: var(--muted); }
+/* קוביית ההפניה ללוח השבת, באותו גודל של ריבוע תפילה */
+.slots li.friday { padding: 0; }
+.friday a { display: flex; align-items: center; height: 100%; min-height: 66px; padding: 5px 10px; border-radius: 6px; background: var(--gold); color: var(--navy-deep); font-size: 15px; font-weight: 700; line-height: 1.25; text-decoration: none; }
+.friday a:hover { text-decoration: underline; }
 .slots li.is-next { background: var(--navy); }
 .slots li.is-next b, .slots li.is-next span, .slots li.is-next small { color: #fff; }
 .board-msg { padding: 24px 0; color: var(--muted); }
