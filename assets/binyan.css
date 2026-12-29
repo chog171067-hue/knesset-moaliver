@@ -8,9 +8,9 @@
 
 /* הבניין נשאר צמוד למעלה, והציר נגלל מתחתיו */
 .build { position: relative; background: #1b4a86; color: #fff; }
-.scene { position: sticky; top: var(--bar, 0px); z-index: 2; overflow: hidden; height: 54vh; min-height: 260px; border-block: 2px solid #7f9fc8;
+.scene { position: sticky; top: var(--bar, 0px); z-index: 2; overflow: hidden; height: 60vh; min-height: 280px; border-block: 2px solid #7f9fc8;
     background: repeating-linear-gradient(0deg, #ffffff14 0 1px, transparent 1px 26px), repeating-linear-gradient(90deg, #ffffff14 0 1px, transparent 1px 26px), #163f74; }
-.scene-in { position: relative; height: 100%; aspect-ratio: 1303 / 740; margin: 0 auto; }
+.scene-in { position: relative; height: 100%; aspect-ratio: 1303 / 1042; margin: 0 auto; }
 .scene svg, .scene img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 #drawing { fill: none; stroke: #e9f1fb; stroke-width: 2.2; stroke-linejoin: round; }
@@ -26,6 +26,7 @@
 .stamp.on { opacity: 1; transform: rotate(-7deg); transition: transform .3s ease-in, opacity .2s; }
 .stamp.wait { border-style: dashed; border-width: 2px; }
 .scene-state { position: absolute; top: 14px; right: 20px; padding: 4px 14px; background: var(--navy-deep); font-weight: 700; border-radius: 4px; }
+.scene-note { position: absolute; bottom: 0; left: 0; right: 0; width: fit-content; margin: 0 auto; padding: 2px 14px; background: var(--navy-deep); font-size: 15px; opacity: 0; }
 .scene-state.now { background: var(--gold); color: var(--navy-deep); }
 
 /* הציר: מקווקו לכל אורכו, והקו המוזהב מתארך עם הגלילה */
@@ -75,11 +76,11 @@
 
 @media (max-width: 760px) {
     .two { grid-template-columns: minmax(0, 1fr); }
-    /* מסך צר: מתקרבים אל הבניין, והציר עובר לצד ימין כדי להשאיר מקום לטקסט */
-    .scene { height: 71vw; min-height: 0; max-height: 46vh; }
-    .scene-in { height: auto; width: 125%; margin-right: -19.2%; }
+    /* מסך צר: הציר עובר לצד ימין כדי להשאיר מקום לטקסט */
+    .scene { height: calc(80vw + 32px); padding-top: 32px; min-height: 0; max-height: 48vh; }
     .tag { font-size: 13px; padding: 1px 7px; }
-    .stamp { right: 57%; padding: 3px 10px; }
+    .stamp { padding: 3px 10px; }
+    .scene-note { font-size: 13px; padding: 1px 8px; }
     .scene-state { top: 6px; right: 6px; font-size: 14px; padding: 1px 9px; }
     .axis { --mid: 40px; padding-top: 60px; }
     .stops li, .stops li:nth-child(even) { width: auto; margin-right: 20px; padding: 0 36px 0 0; }
