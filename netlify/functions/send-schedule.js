@@ -244,7 +244,7 @@ function scheduleTimeHtml(row) {
 }
 
 function buildScheduleTablesHtml(prayerConfig, pageId) {
-    const weekStart = PrayerSchedule.currentWeekStart(zmanim);
+    const weekStart = PrayerSchedule.pageWeekStart(zmanim, pageId);
     const week = PrayerSchedule.computeWeek(prayerConfig, zmanim, pageId, weekStart);
     return week.tables.filter(t => t.rows.length > 0).map(t => {
         const rowsHtml = t.rows.map(r =>
