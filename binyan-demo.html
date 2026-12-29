@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>בית הכנסת נבנה - בית הכנסת מוהליבר</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="stylesheet" href="assets/header.css?v=6">
+    <link rel="stylesheet" href="assets/site.css?v=5">
+    <link rel="stylesheet" href="assets/binyan.css?v=1">
+</head>
+<body>
+
+<div id="site-header"></div>
+<script src="assets/header.js?v=15"></script>
+
+<main>
+    <p class="demo-note">הדגמה לעיון הגבאים. המצב, הצפי והעדכונים כאן הם דוגמה בלבד.</p>
+
+    <section class="plan" aria-labelledby="planTitle">
+        <div class="wrap">
+            <div class="plan-head">
+                <h1 id="planTitle">בית הכנסת נבנה מול העיניים</h1>
+                <p>דפדפו בין השלבים וראו איך קו על נייר הופך לבניין.</p>
+            </div>
+            <ol class="rail" id="rail"></ol>
+            <div class="plan-grid">
+                <div class="scene-col">
+                    <div class="scene" id="scene">
+                        <div class="scene-in">
+                            <svg id="drawing" viewBox="0 0 1303 740" aria-hidden="true"></svg>
+                            <img id="photo" src="assets/images/building.webp" alt="הדמיה של בית הכנסת" draggable="false">
+                            <div id="labels"></div>
+                            <div class="stamp" id="stamp"><b>היתר בנייה</b><span id="stampState"></span></div>
+                        </div>
+                        <span class="scene-state" id="sceneState"></span>
+                    </div>
+                    <div class="controls">
+                        <button type="button" class="btn ctl" id="prev">השלב הקודם</button>
+                        <button type="button" class="btn ctl" id="play">הצגה מההתחלה</button>
+                        <button type="button" class="btn btn-gold" id="next">השלב הבא</button>
+                    </div>
+                </div>
+                <div class="flip" id="flip">
+                    <div class="flip-in">
+                        <article class="face" id="front">
+                            <p class="state" id="cState"></p>
+                            <h2 id="cName" aria-live="polite"></h2>
+                            <p id="cWhat"></p>
+                            <p class="who"><b>מי אחראי</b><span id="cWho"></span></p>
+                            <button type="button" class="btn btn-navy" id="toBack">למה זה לוקח זמן?</button>
+                        </article>
+                        <article class="face back" id="back" inert>
+                            <h2>למה זה לוקח זמן?</h2>
+                            <p id="cWhy"></p>
+                            <p class="fact"><b>הידעתם?</b> <span id="cFact"></span></p>
+                            <button type="button" class="btn btn-gold" id="toFront">חזרה לשלב</button>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="wrap now-grid">
+            <div>
+                <h2>איפה אנחנו עומדים</h2>
+                <dl class="facts" id="now"></dl>
+            </div>
+            <div>
+                <h2>יומן העדכונים</h2>
+                <ol class="log" id="log"></ol>
+            </div>
+        </div>
+    </section>
+
+    <section class="band band-stone">
+        <div class="wrap">
+            <div class="section-head">
+                <h2>גררו מהשרטוט אל ההדמיה</h2>
+                <p>כשתהיה תמונה של המצב היום, היא תחליף כאן את השרטוט.</p>
+            </div>
+            <div class="compare" id="compare">
+                <img src="assets/images/building.webp" alt="הדמיה של בית הכנסת" draggable="false">
+                <div class="compare-plan"><svg id="drawing2" viewBox="0 0 1303 740" aria-hidden="true"></svg></div>
+                <span class="handle" aria-hidden="true"></span>
+                <input type="range" id="range" min="0" max="100" value="50" dir="ltr" aria-label="מעבר בין השרטוט להדמיה">
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="wrap quiz">
+            <h2>כמה אתם מכירים את התהליך?</h2>
+            <div id="quiz" aria-live="polite"></div>
+        </div>
+    </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="assets/site-footer.js?v=1"></script>
+<script src="assets/binyan.js?v=1"></script>
+</body>
+</html>
