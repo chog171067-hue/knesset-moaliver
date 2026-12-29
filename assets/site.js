@@ -124,7 +124,7 @@
         // לשחרית של יום שישי אין לוח נפרד, ולכן ביום שישי הכותרת מתייחסת לתפילות השבת בלבד
         $('nextLabel').textContent = next.day === 5 ? 'התפילה הבאה לשבת' : 'התפילה הבאה';
         $('nextTime').textContent = next.row.time;
-        $('nextInfo').textContent = next.table.title.replace(' - ', ' ') + (next.off ? ', מחר' : '') + ' · ' + next.row.place;
+        $('nextInfo').textContent = next.table.title.replace(' - ', ' ') + (next.off ? ', מחר' : '') + (next.row.place ? ' · ' + next.row.place : '');
     }
     function sameRow(a, b) { return a === b || !!(a.minyanId && a.minyanId === b.minyanId); }
     function renderBoard(next, week) {
@@ -278,7 +278,7 @@
     });
 
     var start = PS.nowInIsrael();
-    fetch('assets/zmanim.json?v=5787').then(function (r) { return r.json(); }).then(function (z) {
+    fetch('assets/zmanim.json?v=5787b').then(function (r) { return r.json(); }).then(function (z) {
         zmanim = z;
         // ביום שישי ובשבת עד צאת השבת נפתח לוח השבת
         var d = dow(start.date), tzeit = PS.toMinutes((z.days[start.date] || {}).tzeit);

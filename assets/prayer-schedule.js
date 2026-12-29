@@ -9,7 +9,7 @@
 
    סוגי מניין (minyan.type):
    - fixed        שעה קבועה (minyan.time)
-   - zman         לפי זמן היום: base (netz/sunset/shma/tzeit) + offset דקות (שלילי = לפני),
+   - zman         לפי זמן היום: base (ראו BASES) + offset דקות (שלילי = לפני),
                   ואז עיגול (round: down/up/nearest/none, לכפולה של step). בטבלת ימות החול
                   הזמן משתנה מדי יום, לפי הזמן של אותו היום (ראו displayDay). רק weeklyMincha
                   ו-weeklyMaariv קבועים לכל השבוע
@@ -50,7 +50,10 @@
         }
     };
 
-    var BASES = { netz: 'הנץ', sunset: 'שקיעה', shma: 'סוף זמן ק"ש (גר"א)', tzeit: 'צאת השבת' };
+    var BASES = {
+        netz: 'הנץ', shmaMga: 'סוף זמן ק"ש (מג"א)', shma: 'סוף זמן ק"ש (גר"א)',
+        minchaGedola: 'מנחה גדולה', sunset: 'שקיעה', tzeit: 'צאת השבת'
+    };
     var TYPES = ['fixed', 'zman', 'weeklyMincha', 'weeklyMaariv', 'text'];
     var ROUNDS = ['down', 'up', 'nearest', 'none'];
 
@@ -183,7 +186,9 @@
     // זמן הלכתי + דקות + עיגול, ביום מסוים
     function zmanTime(minyan, zmanim, iso) {
         var value = zmanOf(zmanim, iso, minyan.base);
-        return value === null ? null : roundTime(value + (Number(minyan.offset) || 0), minyan.round, minyan.step);
+        if (value === null) return null;
+        var time = roundTime(value + (Number(minyan.offset) || 0), minyan.round, minyan.step), latest = toMinutes(minyan.latest);
+        return latest === null ? time : Math.min(time, latest); // "לא יאוחר משעה"
     }
 
     // לוח ימות החול: שחרית בימים א'-ו', מנחה וערבית בימים א'-ה' (של יום שישי - בלוח השבת)
@@ -232,8 +237,9 @@
         if (minyan.type === 'weeklyMaariv') return 'כ-' + weekly.maarivAfter + ' דקות אחרי השקיעה';
         if (minyan.type !== 'zman') return '';
         var base = minyan.base === 'sunset' ? 'השקיעה' : BASES[minyan.base], offset = Number(minyan.offset) || 0;
-        if (!offset) return base;
-        return (minyan.round && minyan.round !== 'none' ? 'כ-' : '') + Math.abs(offset) + ' דקות ' + (offset < 0 ? 'לפני ' : 'אחרי ') + base;
+        var text = !offset ? base
+            : (minyan.round && minyan.round !== 'none' ? 'כ-' : '') + Math.abs(offset) + ' דקות ' + (offset < 0 ? 'לפני ' : 'אחרי ') + base;
+        return text + (minyan.latest ? ', לא יאוחר מ-' + minyan.latest : '');
     }
 
     // סדר התצוגה: לפי השעה (אחרי חצות = סוף הלילה), וטקסט חופשי בסוף
@@ -323,6 +329,8 @@
             out.offset = cleanInt(m.offset, -600, 600, 0);
             out.round = ROUNDS.indexOf(m.round) >= 0 ? m.round : 'none';
             out.step = cleanInt(m.step, 1, 60, 5);
+            var latest = toMinutes(m.latest);
+            if (latest !== null && latest < 1440) out.latest = formatTime(latest);
         }
         return out;
     }
@@ -363,7 +371,7 @@
     function loadCurrentWeek(pageId) {
         return Promise.all([
             fetch('/.netlify/functions/get-prayer-config').then(function (r) { return r.json(); }),
-            fetch('assets/zmanim.json?v=5787').then(function (r) { return r.json(); })
+            fetch('assets/zmanim.json?v=5787b').then(function (r) { return r.json(); })
         ]).then(function (res) {
             var config = res[0] && res[0].config;
             if (!config || !config.enabled) throw new Error('prayer config unavailable');
