@@ -51,7 +51,6 @@
               tags: [] }
         ],
         now: [
-            ['השלב הנוכחי', 'היתרים ברשויות'],
             ['מה מעכב', 'השלמת תיקונים שהתבקשו בתוכנית'],
             ['אצל מי זה עכשיו', 'אצל האדריכל'],
             ['הצעד הבא', 'הגשה חוזרת לרשות המקומית'],
@@ -76,7 +75,6 @@
         if (cls) e.className = cls;
         return e;
     }
-    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     /* ---------- השרטוט: קואורדינטות לפי התמונה building.webp ‏(1303×740) ---------- */
     function p(d) { return '<path pathLength="1" d="' + d + '"/>'; }
@@ -126,134 +124,140 @@
     for (y = 190; y < 540; y += 124) sc += 'M540 ' + y + 'L605 ' + (y + 62) + 'M866 ' + y + 'L801 ' + (y + 62);
     L[8] = p(sc);
 
-    var svg = Object.keys(L).map(function (k) { return '<g data-s="' + k + '"' + (k === '2' ? ' class="base"' : '') + '>' + L[k] + '</g>'; }).join('');
-    $('drawing2').innerHTML = svg;
-    $('drawing').innerHTML = svg;
+    // הקו הדק שמתחת לכל השכבות (ghost) מרמז מההתחלה מה עומד להיבנות
+    $('drawing').innerHTML = '<g class="ghost">' + L[2] + '</g>' + Object.keys(L).map(function (k) {
+        return '<g data-s="' + k + '">' + L[k] + '</g>';
+    }).join('');
+    var layers = Array.prototype.map.call($('drawing').querySelectorAll('g[data-s]'), function (g) {
+        return { g: g, s: +g.dataset.s, paths: g.querySelectorAll('path') };
+    });
 
     // איזה חלק מההדמיה גלוי: כלום, קירות בבנייה, הכל. מספר הנקודות זהה כדי שהמעבר יהיה רציף
-    function poly(pts) {
-        return 'polygon(' + pts.map(function (c) { return (c[0] / 13.03).toFixed(2) + '% ' + (c[1] / 7.4).toFixed(2) + '%'; }).join(',') + ')';
+    function mix(a, b, t) {
+        return 'polygon(' + a.map(function (c, i) {
+            return ((c[0] + (b[i][0] - c[0]) * t) / 13.03).toFixed(2) + '% ' + ((c[1] + (b[i][1] - c[1]) * t) / 7.4).toFixed(2) + '%';
+        }).join(',') + ')';
     }
     var built = [[101, 440], [549, 440], [549, 340], [856, 340], [856, 400], [1003, 400], [1003, 540], [905, 540], [905, 603], [200, 603], [182, 548], [101, 548]];
-    var clips = {
-        none: poly(built.map(function (c) { return [c[0], 603]; })),
-        part: poly(built),
-        all: poly([[0, 0], [549, 0], [549, 0], [856, 0], [856, 0], [1303, 0], [1303, 740], [905, 740], [905, 740], [200, 740], [0, 740], [0, 740]])
-    };
+    var ground = built.map(function (c) { return [c[0], 603]; });
+    var whole = [[0, 0], [549, 0], [549, 0], [856, 0], [856, 0], [1303, 0], [1303, 740], [905, 740], [905, 740], [200, 740], [0, 740], [0, 740]];
 
-    /* ---------- מעבר בין שלבים ---------- */
-    var total = DATA.stages.length, shown = 0, timer = null;
-
+    /* ---------- התחנות על ציר הזמן ---------- */
+    var total = DATA.stages.length;
     function status(n) { return n < DATA.current ? 'done' : n === DATA.current ? 'now' : 'later'; }
     var stateText = { done: 'הושלם', now: 'אנחנו כאן', later: 'בהמשך הדרך' };
+    var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l5 5L19.5 7"/></svg>';
 
-    DATA.stages.forEach(function (s, i) {
-        var li = el('li', '', status(i + 1)), b = el('button');
-        b.type = 'button';
-        b.append(el('i'), el('span', s.name));
-        b.setAttribute('aria-label', s.name + ', ' + stateText[status(i + 1)]);
-        b.addEventListener('click', function () { stop(); go(i + 1); });
-        li.append(b);
-        $('rail').append(li);
+    var dots = DATA.stages.map(function (s, i) {
+        var st = status(i + 1), li = el('li', '', st), dot = el('span', '', 'dot'), box = el('div', '', 'stop');
+        if (st === 'done') dot.innerHTML = CHECK;
+        if (st === 'now') li.id = 'here';
+        var who = el('p', '', 'who');
+        who.append(el('b', 'מי אחראי: '), s.who);
+        box.append(el('p', stateText[st], 'state'), el('h2', s.name), el('p', s.what), who);
+        if (st === 'now') {
+            var dl = el('dl', '', 'facts');
+            DATA.now.forEach(function (r) {
+                var d = el('div');
+                d.append(el('dt', r[0]), el('dd', r[1]));
+                dl.append(d);
+            });
+            box.append(dl);
+        }
+        var more = el('details'), fact = el('p');
+        fact.append(el('b', 'הידעתם? '), s.fact);
+        more.append(el('summary', 'למה זה לוקח זמן?'), el('p', s.why), fact);
+        more.addEventListener('toggle', update);
+        box.append(more);
+        li.append(dot, box);
+        $('stops').append(li);
+        return dot;
     });
 
-    function turn(on) {
-        $('flip').classList.toggle('turned', on);
-        $('front').inert = on;
-        $('back').inert = !on;
-    }
+    /* ---------- הגלילה בונה את הבניין ----------
+       progress הוא מספר רציף: 3.5 = שלושה שלבים הושלמו והרביעי מצויר עד חציו.
+       שלב מושלם ברגע שהתחנה שלו מגיעה אל קצה הקו המוזהב. */
+    var scene = $('scene'), axis = $('axis'), tagsFor = 0, queued = false;
+    function clamp(v) { return Math.max(0, Math.min(1, v)); }
 
-    function go(n) {
-        n = Math.max(1, Math.min(total, n));
-        if (n === shown) return;
-        shown = n;
-        var s = DATA.stages[n - 1], st = status(n);
-
-        $('drawing').querySelectorAll('g').forEach(function (g) {
-            var k = +g.dataset.s;
-            // קווי המידה, המנוף והפיגומים מופיעים רק כשהם רלוונטיים
-            var on = k <= n && n < total && !(k === 1 && n > 2) && !(k === 3 && n > 5);
-            g.setAttribute('class', on ? (k === n ? 'on fresh' : 'on old') : '');
+    function update() {
+        queued = false;
+        var bottom = scene.getBoundingClientRect().bottom, top = axis.getBoundingClientRect().top;
+        var tip = bottom + Math.min((window.innerHeight - bottom) * 0.4, 170);
+        var ys = dots.map(function (d) { var r = d.getBoundingClientRect(); return r.top + r.height / 2; });
+        var progress = 0;
+        ys.forEach(function (y, i) {
+            var start = i ? ys[i - 1] : top;
+            progress += clamp((tip - start) / (y - start));
         });
-        $('photo').style.clipPath = n === total ? clips.all : n === total - 1 ? clips.part : clips.none;
+        // הבנייה מתחילה רק כשמתחילים לגלול, גם במסך שבו התחנה הראשונה כבר נראית
+        progress *= clamp(window.scrollY / 150);
+        $('fill').style.height = Math.max(0, Math.min(tip, ys[total - 1]) - top) + 'px';
+        dots.forEach(function (d, i) { d.parentNode.classList.toggle('passed', progress >= i + 1 - 0.02); });
+        draw(progress);
+    }
 
-        $('labels').replaceChildren.apply($('labels'), s.tags.map(function (t) {
-            var e = el('span', t[0], 'tag');
-            e.style.left = t[1] / 13.03 + '%';
-            e.style.top = t[2] / 7.4 + '%';
-            return e;
-        }));
-        $('stamp').className = 'stamp' + (n === 5 ? ' on' : '') + (DATA.current <= 5 ? ' wait' : '');
-        $('stampState').textContent = DATA.current > 5 ? 'אושר' : DATA.current === 5 ? 'בבדיקה' : 'טרם הוגש';
-        $('sceneState').textContent = stateText[st];
-
-        $('cState').textContent = 'שלב ' + n + ' מתוך ' + total + ' · ' + stateText[st];
-        $('cName').textContent = s.name;
-        $('cWhat').textContent = s.what;
-        $('cWho').textContent = s.who;
-        $('cWhy').textContent = s.why;
-        $('cFact').textContent = s.fact;
-        turn(false);
-
-        var rail = $('rail');
-        Array.prototype.forEach.call(rail.children, function (li, i) {
-            var b = li.firstChild;
-            if (i + 1 !== n) { b.removeAttribute('aria-current'); return; }
-            b.setAttribute('aria-current', 'step');
-            // גלילת הפס עצמו בלבד, בלי להזיז את הדף
-            var a = li.getBoundingClientRect(), r = rail.getBoundingClientRect();
-            rail.scrollBy({ left: a.left + a.width / 2 - r.left - r.width / 2, behavior: calm ? 'auto' : 'smooth' });
+    function draw(progress) {
+        var n = Math.min(total, Math.max(1, Math.ceil(progress - 0.25)));
+        layers.forEach(function (l) {
+            var t = clamp(progress - l.s + 1), count = l.paths.length;
+            // קווי המידה והשלד הם שכבות עזר: נעלמים אחרי שסיימו את תפקידם
+            var gone = (l.s === 1 && progress > 2.2) || (l.s === 3 && progress > 5.2);
+            l.g.setAttribute('class', gone ? 'gone' : l.s === n ? 'fresh' : '');
+            l.paths.forEach(function (path, i) {
+                var own = clamp(t * 1.6 - 0.6 * i / count);
+                if (l.s === 6) { path.style.opacity = own; return; }
+                path.style.visibility = own ? 'visible' : 'hidden';
+                path.style.strokeDasharray = own < 1 ? '1' : 'none';
+                path.style.strokeDashoffset = 1 - own;
+            });
         });
-        $('prev').disabled = n === 1;
-        $('next').disabled = n === total;
+        $('photo').style.clipPath = progress <= 8 ? mix(ground, built, clamp(progress - 7)) : mix(built, whole, clamp((progress - 8) * 1.1));
+
+        var show = progress > 0 && progress - n + 1 > 0.6 ? n : 0;
+        if (show !== tagsFor) {
+            tagsFor = show;
+            $('labels').replaceChildren.apply($('labels'), (show ? DATA.stages[show - 1].tags : []).map(function (t) {
+                var e = el('span', t[0], 'tag');
+                e.style.left = t[1] / 13.03 + '%';
+                e.style.top = t[2] / 7.4 + '%';
+                return e;
+            }));
+            $('stamp').className = 'stamp' + (show === 5 ? ' on' : '') + (DATA.current <= 5 ? ' wait' : '');
+        }
+        var st = status(n);
+        $('sceneState').className = 'scene-state ' + st;
+        $('sceneState').textContent = progress === 0 ? 'כאן ייבנה בית הכנסת' : st === 'later' ? 'הצצה קדימה: ' + DATA.stages[n - 1].name : DATA.stages[n - 1].name + ': ' + stateText[st];
     }
 
-    function stop() {
-        clearInterval(timer);
-        timer = null;
-        $('play').textContent = 'הצגה מההתחלה';
+    $('stampState').textContent = DATA.current > 5 ? 'אושר' : DATA.current === 5 ? 'בבדיקה' : 'טרם הוגש';
+    function queue() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+
+    // הסרגל העליון של האתר קבוע במקומו, והבניין נצמד מתחתיו
+    function fit() {
+        var bar = document.querySelector('header');
+        var h = bar && getComputedStyle(bar).position === 'fixed' ? bar.offsetHeight : 0;
+        document.documentElement.style.setProperty('--bar', h + 'px');
+        update();
     }
-    $('play').addEventListener('click', function () {
-        if (timer) { stop(); return; }
-        go(1);
-        $('play').textContent = 'עצירה';
-        timer = setInterval(function () {
-            go(shown + 1);
-            if (shown === total) stop();
-        }, 2600);
-    });
-    $('prev').addEventListener('click', function () { stop(); go(shown - 1); });
-    $('next').addEventListener('click', function () { stop(); go(shown + 1); });
-    $('toBack').addEventListener('click', function () { stop(); turn(true); $('toFront').focus({ preventScroll: true }); });
-    $('toFront').addEventListener('click', function () { turn(false); $('toBack').focus({ preventScroll: true }); });
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', fit);
+    window.addEventListener('load', fit);
 
-    // החלקה באצבע או בעכבר. כמו בספר עברי: גוררים ימינה כדי להתקדם
-    var startX = null;
-    $('scene').addEventListener('pointerdown', function (e) { startX = e.clientX; });
-    window.addEventListener('pointerup', function (e) {
-        if (startX === null) return;
-        var d = e.clientX - startX;
-        startX = null;
-        if (Math.abs(d) > 40) { stop(); go(shown + (d > 0 ? 1 : -1)); }
-    });
-    window.addEventListener('pointercancel', function () { startX = null; });
-    document.querySelector('.plan').addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowLeft') { stop(); go(shown + 1); }
-        if (e.key === 'ArrowRight') { stop(); go(shown - 1); }
+    $('jump').addEventListener('click', function (e) {
+        e.preventDefault();
+        var bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar')) || 0;
+        var bottom = bar + scene.offsetHeight, tip = bottom + Math.min((window.innerHeight - bottom) * 0.4, 170);
+        var r = dots[DATA.current - 1].getBoundingClientRect();
+        window.scrollBy({ top: r.top + r.height / 2 - tip + 2 }); // החלקה או קפיצה - לפי site.css
     });
 
-    /* ---------- מצב, יומן, השוואה וחידון ---------- */
-    DATA.now.forEach(function (r) {
-        var d = el('div');
-        d.append(el('dt', r[0]), el('dd', r[1]));
-        $('now').append(d);
-    });
+    /* ---------- יומן וחידון ---------- */
     DATA.log.forEach(function (r) {
         var li = el('li');
         li.append(el('time', r[0]), el('span', r[1]));
         $('log').append(li);
     });
-    $('range').addEventListener('input', function () { $('compare').style.setProperty('--x', this.value + '%'); });
 
     var score = 0;
     function ask(i) {
@@ -286,5 +290,5 @@
         box.replaceChildren(el('p', q.q, 'q'), list);
     }
     ask(0);
-    go(DATA.current);
+    fit();
 })();
