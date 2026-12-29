@@ -119,31 +119,6 @@
         return { date: parts.year + '-' + parts.month + '-' + parts.day, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
     }
 
-    // הרגע שבו מתחלפים הזמנים לשבוע שאחרי weekStart: צאת השבת - ואם השבת נמשכת ליום טוב
-    // (למשל ראש השנה בשבת וראשון), צאת היום הטוב האחרון ברצף. בלוח צאת השבת מופיע לכל שבת
-    // ויום טוב. אם הוא חסר (מחוץ לטווח הלוח) - ההחלפה בחצות של מוצאי שבת
-    function switchMoment(zmanim, weekStart) {
-        var day = addDays(weekStart, 6);
-        while (zmanOf(zmanim, addDays(day, 1), 'tzeit') !== null) day = addDays(day, 1);
-        var tzeit = zmanOf(zmanim, day, 'tzeit');
-        return tzeit === null ? { date: addDays(day, 1), minutes: 0 } : { date: day, minutes: tzeit };
-    }
-
-    function isBefore(a, b) {
-        return a.date < b.date || (a.date === b.date && a.minutes < b.minutes);
-    }
-
-    // יום ראשון של השבוע שהשבת שלו מוצגת כעת: מתחלף בצאת השבת (או החג שאחריה).
-    // now ברירת מחדל: עכשיו לפי שעון ישראל
-    function currentWeekStart(zmanim, now) {
-        now = now || nowInIsrael();
-        var weekStart = addDays(now.date, -dayOfWeek(now.date));
-        var previous = addDays(weekStart, -7);
-        if (isBefore(now, switchMoment(zmanim, previous))) return previous;
-        if (!isBefore(now, switchMoment(zmanim, weekStart))) return addDays(weekStart, 7);
-        return weekStart;
-    }
-
     function weekStartOf(iso) {
         return addDays(iso, -dayOfWeek(iso));
     }
@@ -195,17 +170,18 @@
         return dow <= (table.id === 'shacharit' ? 5 : 4);
     }
 
-    // לוח ימות החול מתחלף בחצות הלילה ליום הבא. מחצות של ליל שבת הוא כבר על יום ראשון,
-    // כולל המנחה והערבית של השבוע החדש
+    // כל הלוחות מתחלפים בחצות הלילה. לוח ימות החול כולל את שחרית של יום שישי, ולכן יום שישי
+    // מוצג בו עד סופו, ורק מחצות שבין שישי לשבת הוא עובר ליום ראשון (כולל המנחה והערבית
+    // של השבוע החדש)
     function displayDay(now) {
         return dayOfWeek(now.date) === 6 ? addDays(now.date, 1) : now.date;
     }
 
-    // יום ראשון של השבוע שמוצג כעת בכל דף: ימות החול - לפי displayDay (חצות), שבתות - לפי
-    // currentWeekStart (צאת השבת, או צאת החג הצמוד אליה)
-    function pageWeekStart(zmanim, pageId, now) {
+    // יום ראשון של השבוע שמוצג כעת בכל דף. לוח השבת עובר לשבת הבאה בחצות של מוצאי שבת.
+    // לחגים יש דפים נפרדים, ולכן אין כאן טיפול מיוחד בהם
+    function pageWeekStart(pageId, now) {
         now = now || nowInIsrael();
-        return pageId === 'yemothachol' ? weekStartOf(displayDay(now)) : currentWeekStart(zmanim, now);
+        return weekStartOf(pageId === 'yemothachol' ? displayDay(now) : now.date);
     }
 
     // מחזיר { time: דקות או null, text, status, gaps, days } עבור מניין אחד בשבוע נתון.
@@ -261,7 +237,7 @@
         var overrides = (config.overrides && config.overrides[weekStart]) || {};
         var pageConfig = (config.pages && config.pages[pageId]) || {};
 
-        var now = nowInIsrael(), isCurrent = !day && weekStart === pageWeekStart(zmanim, pageId, now);
+        var now = nowInIsrael(), isCurrent = !day && weekStart === pageWeekStart(pageId, now);
         var tables = page.tables.map(function (table) {
             var tableDay = day || (isCurrent ? displayDay(now) : weekStart);
             var rows = (pageConfig[table.id] || []).map(function (minyan) {
@@ -379,15 +355,15 @@
             var config = res[0] && res[0].config;
             if (!config || !config.enabled) throw new Error('prayer config unavailable');
             if (!config.enabled[pageId]) return null;
-            var weekStart = pageWeekStart(res[1], pageId);
+            var weekStart = pageWeekStart(pageId);
             if (!res[1].days[weekStart]) throw new Error('week is outside zmanim.json');
             // דף שנשאר פתוח (למשל מסך בבית הכנסת) מתרענן לבד כשהשבוע מתחלף
             setInterval(function () {
-                if (pageWeekStart(res[1], pageId) !== weekStart) location.reload();
+                if (pageWeekStart(pageId) !== weekStart) location.reload();
             }, 60 * 1000);
             // הדף מחשב מחדש בכל רגע נתון, כי חלק מהזמנים משתנים מדי יום
-            // עם יום מסוים - השבוע של אותו היום, כדי שגם אחרי צאת השבת "התפילה הבאה" תהיה של הערב הזה
-            return function (day) { return computeWeek(config, res[1], pageId, day ? weekStartOf(day) : pageWeekStart(res[1], pageId), day); };
+            // עם יום מסוים - השבוע של אותו היום
+            return function (day) { return computeWeek(config, res[1], pageId, day ? weekStartOf(day) : pageWeekStart(pageId), day); };
         });
     }
 
@@ -404,7 +380,6 @@
         addDays: addDays,
         todayInIsrael: todayInIsrael,
         nowInIsrael: nowInIsrael,
-        currentWeekStart: currentWeekStart,
         pageWeekStart: pageWeekStart,
         computeWeek: computeWeek,
         computeYear: computeYear
