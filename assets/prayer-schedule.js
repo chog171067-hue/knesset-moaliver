@@ -133,8 +133,7 @@
         return a.date < b.date || (a.date === b.date && a.minutes < b.minutes);
     }
 
-    // יום ראשון של השבוע שמוצג כעת - זהה בדף ימות החול ובדף השבתות: השבוע מתחלף בצאת
-    // השבת (או החג שאחריה), ואז ימות החול עוברים לשבוע החדש והשבתות לשבת הבאה.
+    // יום ראשון של השבוע שהשבת שלו מוצגת כעת: מתחלף בצאת השבת (או החג שאחריה).
     // now ברירת מחדל: עכשיו לפי שעון ישראל
     function currentWeekStart(zmanim, now) {
         now = now || nowInIsrael();
@@ -196,13 +195,17 @@
         return dow <= (table.id === 'shacharit' ? 5 : 4);
     }
 
-    // היום שלפיו מוצג עכשיו זמן שמשתנה מדי יום: היום הזה, ומהשקיעה - היום הבא (כמו התאריך
-    // באתר). ערבית נשארת על הערב הנוכחי עד חצות. יום שאינו בלוח הזה - מדלגים ליום שאחריו
-    function displayDay(zmanim, table, now) {
-        var day = now.date, sunset = zmanOf(zmanim, day, 'sunset');
-        if (table.id !== 'maariv' && sunset !== null && now.minutes >= sunset) day = addDays(day, 1);
-        while (!isTableDay(table, dayOfWeek(day))) day = addDays(day, 1);
-        return day;
+    // לוח ימות החול מתחלף בחצות הלילה ליום הבא. מחצות של ליל שבת הוא כבר על יום ראשון,
+    // כולל המנחה והערבית של השבוע החדש
+    function displayDay(now) {
+        return dayOfWeek(now.date) === 6 ? addDays(now.date, 1) : now.date;
+    }
+
+    // יום ראשון של השבוע שמוצג כעת בכל דף: ימות החול - לפי displayDay (חצות), שבתות - לפי
+    // currentWeekStart (צאת השבת, או צאת החג הצמוד אליה)
+    function pageWeekStart(zmanim, pageId, now) {
+        now = now || nowInIsrael();
+        return pageId === 'yemothachol' ? weekStartOf(displayDay(now)) : currentWeekStart(zmanim, now);
     }
 
     // מחזיר { time: דקות או null, text, status, gaps, days } עבור מניין אחד בשבוע נתון.
@@ -258,9 +261,9 @@
         var overrides = (config.overrides && config.overrides[weekStart]) || {};
         var pageConfig = (config.pages && config.pages[pageId]) || {};
 
-        var now = nowInIsrael(), isCurrent = !day && weekStart === currentWeekStart(zmanim, now);
+        var now = nowInIsrael(), isCurrent = !day && weekStart === pageWeekStart(zmanim, pageId, now);
         var tables = page.tables.map(function (table) {
-            var tableDay = day || (isCurrent ? displayDay(zmanim, table, now) : weekStart);
+            var tableDay = day || (isCurrent ? displayDay(now) : weekStart);
             var rows = (pageConfig[table.id] || []).map(function (minyan) {
                 var r = computeMinyan(minyan, table, weekStart, zmanim, weekly, tableDay);
                 var override = overrides[minyan.id];
@@ -376,14 +379,15 @@
             var config = res[0] && res[0].config;
             if (!config || !config.enabled) throw new Error('prayer config unavailable');
             if (!config.enabled[pageId]) return null;
-            var weekStart = currentWeekStart(res[1]);
+            var weekStart = pageWeekStart(res[1], pageId);
             if (!res[1].days[weekStart]) throw new Error('week is outside zmanim.json');
-            // דף שנשאר פתוח (למשל מסך בבית הכנסת) מתרענן לבד כשהשבוע מתחלף בצאת השבת
+            // דף שנשאר פתוח (למשל מסך בבית הכנסת) מתרענן לבד כשהשבוע מתחלף
             setInterval(function () {
-                if (currentWeekStart(res[1]) !== weekStart) location.reload();
+                if (pageWeekStart(res[1], pageId) !== weekStart) location.reload();
             }, 60 * 1000);
             // הדף מחשב מחדש בכל רגע נתון, כי חלק מהזמנים משתנים מדי יום
-            return function (day) { return computeWeek(config, res[1], pageId, weekStart, day); };
+            // עם יום מסוים - השבוע של אותו היום, כדי שגם אחרי צאת השבת "התפילה הבאה" תהיה של הערב הזה
+            return function (day) { return computeWeek(config, res[1], pageId, day ? weekStartOf(day) : pageWeekStart(res[1], pageId), day); };
         });
     }
 
@@ -401,6 +405,7 @@
         todayInIsrael: todayInIsrael,
         nowInIsrael: nowInIsrael,
         currentWeekStart: currentWeekStart,
+        pageWeekStart: pageWeekStart,
         computeWeek: computeWeek,
         computeYear: computeYear
     };

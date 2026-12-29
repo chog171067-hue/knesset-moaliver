@@ -867,7 +867,7 @@
                 <h2>זמני התפילות</h2>
                 <p class="panel-desc">
                     כאן מזינים את כל התפילות. <b>שעה קבועה</b> - כותבים את השעה. <b>לפי זמן הלכתי</b> - בוחרים את הזמן, והשעה מחושבת לבד
-                    לכל יום מחדש לפי לוח עתים לבינה. רק המנחה והערבית של האלגוריתם נשארות באותה שעה כל השבוע (א'-ה'). התפילות מסודרות באתר לפי השעה, והשבוע מתחלף בצאת השבת.
+                    לכל יום מחדש לפי לוח עתים לבינה. רק המנחה והערבית של האלגוריתם נשארות באותה שעה כל השבוע (א'-ה'). התפילות מסודרות באתר לפי השעה, ימות החול מתחלפים ליום הבא בחצות הלילה, והשבת מתחלפת לשבת הבאה בצאת השבת.
                 </p>
 
                 <div id="prLoading" class="loading">טוען את התפילות...</div>
@@ -981,7 +981,7 @@
 </div>
 
 <script src="assets/auth-widget.js?v=4"></script>
-<script src="assets/prayer-schedule.js?v=5"></script>
+<script src="assets/prayer-schedule.js?v=6"></script>
 <script>
     const ADMIN_TZ = '207139759';
     let usersData = [];
@@ -3426,7 +3426,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     let ptWeekStart = null;
 
     function ptMoveWeek(delta) {
-        const current = PrayerSchedule.currentWeekStart(prZmanim);
+        const current = PrayerSchedule.pageWeekStart(prZmanim, prPage);
         const next = delta === 0 ? current : PrayerSchedule.addDays(ptWeekStart || current, 7 * delta);
         if (!prZmanim.days[next] || !prZmanim.days[PrayerSchedule.addDays(next, 6)]) { alert('אין נתונים בלוח לשבוע הזה'); return; }
         ptWeekStart = next;
@@ -3435,8 +3435,8 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     }
 
     function renderPrayerTest() {
-        const weekStart = ptWeekStart || PrayerSchedule.currentWeekStart(prZmanim);
-        const isCurrent = weekStart === PrayerSchedule.currentWeekStart(prZmanim);
+        const weekStart = ptWeekStart || PrayerSchedule.pageWeekStart(prZmanim, prPage);
+        const isCurrent = weekStart === PrayerSchedule.pageWeekStart(prZmanim, prPage);
         let caption = '';
         document.getElementById('ptPages').innerHTML = [prPage].map(pageId => {
             const week = PrayerSchedule.computeWeek(prConfig, prZmanim, pageId, weekStart);
@@ -3458,6 +3458,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
     }
 
     function prSelectPage(pageId) {
+        if (prPage !== pageId) ptWeekStart = null; // לכל דף מועד החלפה משלו
         prPage = pageId;
         document.querySelectorAll('[data-prpage]').forEach(b => b.classList.toggle('active', b.dataset.prpage === pageId));
         renderPrayerSource();
@@ -3641,7 +3642,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
         renderPrayerRowTimes();
         document.getElementById('prPreviewHead').innerHTML = '<tr><th>שבוע</th>' + page.tables.map(t => `<th>${escapeHtml(t.title)}</th>`).join('') + '</tr>';
 
-        const current = PrayerSchedule.currentWeekStart(prZmanim);
+        const current = PrayerSchedule.pageWeekStart(prZmanim, prPage);
         const weeks = PrayerSchedule.computeYear(prConfig, prZmanim, prPage);
         document.getElementById('prPreviewBody').innerHTML = weeks.map(week => {
             const cells = week.tables.map(t => '<td>' + t.rows.map(r => {
@@ -3661,7 +3662,7 @@ if (!/^[0-9]{5,9}$/.test(username)) {
 
     // השעה בפועל ליד כל שורה בעורך, והכותרת האוטומטית כרמז בשדה הכותרת - בלי לצייר מחדש את השדות
     function renderPrayerRowTimes() {
-        const week = PrayerSchedule.computeWeek(prConfig, prZmanim, prPage, ptWeekStart || PrayerSchedule.currentWeekStart(prZmanim));
+        const week = PrayerSchedule.computeWeek(prConfig, prZmanim, prPage, ptWeekStart || PrayerSchedule.pageWeekStart(prZmanim, prPage));
         const times = {};
         week.tables.forEach(t => t.rows.forEach(r => { times[r.minyanId] = r.time; }));
         document.querySelectorAll('[data-prnow]').forEach(e => { e.innerText = times[e.dataset.prnow] || '--:--'; });

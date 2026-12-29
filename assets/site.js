@@ -102,10 +102,10 @@
         var today = zmanim.days[now.date];
         if (!today) return;
         var night = now.minutes >= PS.toMinutes(today.sunset);
-        var z = night ? zmanim.days[PS.addDays(now.date, 1)] : today;
-        if (!z) return;
-        var d = (dow(now.date) + (night ? 1 : 0)) % 7;
-        var date = (night ? 'אור ל' : '') + (d === 6 ? 'שבת' : 'יום ' + DAYS[d]) + ', ' + z.heb;
+        var z = today, next = zmanim.days[PS.addDays(now.date, 1)], shabbat = dow(now.date) === 6;
+        // הזמנים הם של היום עד חצות, כמו התפילות. התאריך העברי מתחלף בשקיעה: "יום שני, אור לי״ט טבת"
+        var date = (!shabbat ? 'יום ' + DAYS[dow(now.date)] : (z.tzeit && now.minutes >= PS.toMinutes(z.tzeit) ? 'מוצאי שבת' : 'שבת'))
+            + ', ' + (night && next ? 'אור ל' + next.heb : z.heb);
         $('heroDate').textContent = date;
         if (!page) {
             $('timesDate').textContent = date;
@@ -126,7 +126,7 @@
         $('nextTime').textContent = next.row.time;
         $('nextInfo').textContent = next.table.title.replace(' - ', ' ') + (next.off ? ', מחר' : '') + (next.row.place ? ' · ' + next.row.place : '');
     }
-    function sameRow(a, b) { return a === b || !!(a.minyanId && a.minyanId === b.minyanId); }
+    function sameRow(a, b) { return a === b || !!(a.minyanId && a.minyanId === b.minyanId && a.time === b.time); }
     function renderBoard(next, week) {
         var board = $('board');
         if (!page) {
