@@ -28,6 +28,8 @@ const WEBHOOK_PROCESSED_KEY = 'nedarim-webhook-processed.json';
 const WAITING_CREDITS_KEY = 'waiting-credits.json';
 // יתרות מהמערכת הישנה (סייפר) - רשימה שהמנהל מעלה פעם אחת; כל יתרה ממומשת פעם אחת
 const LEGACY_BALANCES_KEY = 'legacy-balances.json';
+// מי מחובר עכשיו לעמדה: { userId, since, lastSeen } - ראו recordStationPresence
+const STATION_PRESENCE_KEY = 'station-presence.json';
 const MAX_WRITE_ATTEMPTS = 8;
 
 // passwordResetPhone: מספר הטלפון של שחזור הסיסמה בימות המשיח, מוצג במסך הכניסה בעמדה
@@ -651,6 +653,36 @@ async function getSessionStatus(event, userId) {
     forceLogoutSeq: Number(user.forceLogoutSeq) || 0,
     message: user.forceLogoutMessage || ''
   };
+}
+
+// "מי מחובר עכשיו": העמדה בודקת כל חצי דקה את מצב החשבון המחובר, וכל בדיקה כזו נרשמת כאן.
+// אין הודעה מיוחדת בניתוק - כשהבדיקות נפסקות, המשתמש נחשב מנותק אחרי PRESENCE_TIMEOUT_MS
+// (מספיק כדי שבדיקה אחת שנכשלה לא תיראה כניתוק). יש עמדה אחת, ולכן רשומה אחת.
+const PRESENCE_TIMEOUT_MS = 80 * 1000;
+
+function isPresenceFresh(presence, now) {
+  return !!presence && now - Date.parse(presence.lastSeen || '') < PRESENCE_TIMEOUT_MS;
+}
+
+async function recordStationPresence(event, userId) {
+  const store = getKioskStore(event);
+  const now = Date.now();
+  const previous = await store.get(STATION_PRESENCE_KEY, { type: 'json' });
+  const sameSession = isPresenceFresh(previous, now) && previous.userId === userId;
+  const nowIso = new Date(now).toISOString();
+  await store.set(STATION_PRESENCE_KEY, JSON.stringify({
+    userId, since: sameSession ? previous.since : nowIso, lastSeen: nowIso
+  }));
+}
+
+// מחזיר { userId, username, displayName, since } או null כשאף אחד לא מחובר
+async function getStationPresence(event) {
+  const store = getKioskStore(event);
+  const presence = await store.get(STATION_PRESENCE_KEY, { type: 'json' });
+  if (!isPresenceFresh(presence, Date.now())) return null;
+  const user = await getUserById(event, presence.userId);
+  if (!user) return null;
+  return { userId: user.id, username: user.username, displayName: user.displayName || '', since: presence.since };
 }
 
 async function setUserActive(event, { userId, isActive }) {
@@ -2196,6 +2228,8 @@ async function getShabbatLockWindows(event, { geonameId, candleMinutes }, fetchW
 module.exports = {
   requestForceLogout,
   getSessionStatus,
+  recordStationPresence,
+  getStationPresence,
   getShabbatLockWindows,
   isUsagePaidTime,
   createSentFile,
