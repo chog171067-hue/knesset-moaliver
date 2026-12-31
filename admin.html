@@ -550,6 +550,7 @@
             <div class="panel" id="tab-library">
                 <h2>קיוסק ספרייה</h2>
                 <p class="panel-desc">ניהול משתמשי עמדת הקיוסק, יתרות, תעריף הדפסה ורשימת התוכנות המאושרות.</p>
+                <div id="libPresence" class="summary-info" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">בודק מי מחובר לעמדה...</div>
 
                 <div class="sub-nav">
                     <button class="sub-nav-btn active" data-subtab="lib-sub-users" onclick="switchLibrarySubTab('lib-sub-users')">משתמשים</button>
@@ -1009,6 +1010,7 @@
         document.getElementById('adminLayout').style.display = 'none';
         document.getElementById('notAdminMessage').style.display = 'block';
         stopGabaiAdminPolling();
+        stopLibraryPresencePolling();
     });
 
     function updateAdminHeaderVar() {
@@ -1033,6 +1035,8 @@
         if (tabId === 'tab-donation' && !donationLoaded) { donationLoaded = true; fetchDonationProfiles(); }
         if (tabId === 'tab-news' && !newsLoaded) { newsLoaded = true; resetNewsForm(); fetchNewsEvents(); fetchFlashes(); }
         if (tabId === 'tab-prayers' && !prayersLoaded) { prayersLoaded = true; fetchPrayerConfig(); }
+
+        if (tabId === 'tab-library') startLibraryPresencePolling(); else stopLibraryPresencePolling();
 
         if (tabId === 'tab-gabai') {
             fetchGabaiThreads();
@@ -1882,6 +1886,38 @@
     let libraryUsersData = [];
     let libraryAppsDraft = [];
     let libraryConfigLoaded = false;
+
+    // "מי מחובר עכשיו לעמדה" - מתרענן כל חצי דקה, רק כשהטאב של הקיוסק פתוח ומוצג
+    let libraryPresenceInterval = null;
+
+    function startLibraryPresencePolling() {
+        stopLibraryPresencePolling();
+        fetchLibraryPresence();
+        libraryPresenceInterval = setInterval(() => { if (!document.hidden) fetchLibraryPresence(); }, 30000);
+    }
+
+    function stopLibraryPresencePolling() {
+        clearInterval(libraryPresenceInterval);
+        libraryPresenceInterval = null;
+    }
+
+    async function fetchLibraryPresence() {
+        const box = document.getElementById('libPresence');
+        try {
+            const { current } = await authedFetch('/.netlify/functions/library-admin-station-presence', { method: 'GET' });
+            if (!current) {
+                box.innerHTML = '<span>⚪ אף אחד לא מחובר לעמדה כרגע</span>';
+                return;
+            }
+            const since = new Date(current.since).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+            const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(current.since)) / 60000));
+            const name = current.displayName ? `${current.displayName} (${current.username})` : current.username;
+            box.innerHTML = `<span>🟢 מחובר עכשיו לעמדה: <strong>${escapeHtml(name)}</strong> - משעה ${since} (${minutes} דק')</span>
+                <button class="view-card-btn" onclick="forceLibraryLogout('${current.userId}')">⏏ ניתוק מהעמדה</button>`;
+        } catch (err) {
+            box.innerHTML = `<span>⚠ לא ניתן לבדוק מי מחובר לעמדה: ${escapeHtml(err.message)}</span>`;
+        }
+    }
 
     function switchLibrarySubTab(subId) {
         document.querySelectorAll('#tab-library .sub-panel').forEach(p => p.classList.remove('active'));
